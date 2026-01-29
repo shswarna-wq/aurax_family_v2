@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:animate_do/animate_do.dart';
-import 'package:flutter_map/flutter_map.dart'; // මැප් එක සඳහා
-import 'package:latlong2/latlong.dart'; // Location සඳහා
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
+import 'package:geolocator/geolocator.dart'; // Location පැකේජ් එක
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -12,6 +13,54 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  // මැප් එක පාලනය කරන රිමෝට් එක (Controller)
+  final MapController _mapController = MapController();
+
+  // දැනට පෙන්නන තැන (Default: Colombo)
+  LatLng _currentLocation = const LatLng(6.9271, 79.8612);
+  bool _isLoadingLink = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _determinePosition(); // ඇප් එක පටන් ගද්දිම ලොකේෂන් හොයන්න
+  }
+
+  // --- Master Function: ලොකේෂන් එක හොයන හැටි ---
+  Future<void> _determinePosition() async {
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    // 1. GPS ඔන් කරලද බලනවා
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      print('Location services are disabled.');
+      return;
+    }
+
+    // 2. අවසර ඉල්ලනවා (Permissions)
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        print('Location permissions are denied');
+        return;
+      }
+    }
+
+    // 3. හරි තැන ගන්නවා
+    Position position = await Geolocator.getCurrentPosition();
+
+    setState(() {
+      _currentLocation = LatLng(position.latitude, position.longitude);
+      _isLoadingLink = false;
+    });
+
+    // 4. මැප් එක එතනට Zoom කරනවා
+    _mapController.move(_currentLocation, 15.0);
+    print("User Found: ${position.latitude}, ${position.longitude}");
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -28,9 +77,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         actions: [
+          // Refresh Button
           IconButton(
-            icon: const Icon(Icons.settings, color: Colors.white),
-            onPressed: () {},
+            icon: const Icon(Icons.my_location, color: Colors.cyanAccent),
+            onPressed: _determinePosition,
           ),
         ],
       ),
@@ -39,7 +89,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // 1. SOS Button (Emergency)
+            // 1. SOS Button
             FadeInDown(
               child: Container(
                 width: double.infinity,
@@ -85,7 +135,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             const SizedBox(height: 25),
 
-            // 2. Family Members (Digital Living Room)
+            // 2. Family Members
             Text(
               "FAMILY MEMBERS",
               style: GoogleFonts.poppins(
@@ -104,14 +154,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   _buildFamilyAvatar("Dad", Colors.blue, "Driving"),
                   _buildFamilyAvatar("Mom", Colors.pink, "Home"),
                   _buildFamilyAvatar("Me", Colors.green, "Active"),
-                  _buildFamilyAvatar("Sis", Colors.purple, "School"),
                   _buildAddMemberButton(),
                 ],
               ),
             ),
             const SizedBox(height: 25),
 
-            // 3. Live Map Preview (Zero Cost Map)
+            // 3. Live Map with Marker
             Text(
               "LIVE LOCATION",
               style: GoogleFonts.poppins(
@@ -124,10 +173,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 15),
             FadeInUp(
               child: Container(
-                height: 250,
+                height: 300,
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.blueAccent.withOpacity(0.3)),
+                  border: Border.all(color: Colors.cyanAccent.withOpacity(0.3)),
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.5),
@@ -137,20 +186,47 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(20),
-                  child: FlutterMap(
-                    options: const MapOptions(
-                      initialCenter: LatLng(
-                        6.9271,
-                        79.8612,
-                      ), // Colombo Coordinates
-                      initialZoom: 13,
-                    ),
+                  child: Stack(
                     children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName: 'com.aurax.family',
+                      FlutterMap(
+                        mapController: _mapController, // අලුත් Controller එක
+                        options: MapOptions(
+                          initialCenter: _currentLocation,
+                          initialZoom: 13,
+                        ),
+                        children: [
+                          TileLayer(
+                            urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                            userAgentPackageName: 'com.aurax.family',
+                          ),
+                          // ඔයා ඉන්න තැන පෙන්නන මාකර් එක
+                          MarkerLayer(
+                            markers: [
+                              Marker(
+                                point: _currentLocation,
+                                width: 80,
+                                height: 80,
+                                child: const Icon(
+                                  Icons.location_pin,
+                                  color: Colors.redAccent,
+                                  size: 40,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                       ),
+                      // Loading Indicator (ලොකේෂන් හොයනකම්)
+                      if (_isLoadingLink)
+                        Container(
+                          color: Colors.black54,
+                          child: const Center(
+                            child: CircularProgressIndicator(
+                              color: Colors.cyanAccent,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -162,7 +238,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // පුංචි Avatar කෑලි හදන හැටි (Helper Widget)
   Widget _buildFamilyAvatar(String name, Color color, String status) {
     return Padding(
       padding: const EdgeInsets.only(right: 20),
