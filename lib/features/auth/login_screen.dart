@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:animate_do/animate_do.dart';
+// Dashboard එකට යන්න මේ import එක අනිවාර්යයි
+import '../dashboard/dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -78,7 +80,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 50),
 
-              // 3. Login Button (Google Style)
+              // 3. Login Button (Get Started)
               FadeInUp(
                 delay: const Duration(milliseconds: 600),
                 child: SizedBox(
@@ -86,8 +88,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   height: 55,
                   child: ElevatedButton(
                     onPressed: () {
-                      // මෙතනට අපි පස්සේ Login Code එක දානවා
-                      print("Login Clicked");
+                      // --- මෙන්න මෙතනයි අපි වෙනස් කළේ ---
+                      // Dashboard Screen එකට මාරු වෙන්න
+                      Navigator.pushReplacement(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const DashboardScreen(),
+                        ),
+                      );
                     },
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.white,
