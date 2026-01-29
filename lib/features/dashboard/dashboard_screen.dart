@@ -1,11 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:animate_do/animate_do.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
-import 'package:geolocator/geolocator.dart';
-import 'dart:async';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -15,289 +10,208 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final MapController _mapController = MapController();
-  LatLng _currentLocation = const LatLng(6.9271, 79.8612);
-  bool _isLoadingLink = true;
+  int _selectedIndex = 2; // Home
 
-  @override
-  void initState() {
-    super.initState();
-    _determinePosition();
-  }
-
-  Future<void> _determinePosition() async {
-    bool serviceEnabled;
-    LocationPermission permission;
-
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) return;
-
-    permission = await Geolocator.checkPermission();
-    if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) return;
-    }
-
-    Position position = await Geolocator.getCurrentPosition();
-    if (mounted) {
-      setState(() {
-        _currentLocation = LatLng(position.latitude, position.longitude);
-        _isLoadingLink = false;
-      });
-      _mapController.move(_currentLocation, 15.0);
-    }
-  }
-
-  // --- 🔥 FIXED SOS FUNCTION (No More Red Screen) 🔥 ---
-  void _triggerSOS() {
-    HapticFeedback.heavyImpact();
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext dialogContext) {
-        int timeLeft = 3;
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            // Timer එක පටන් ගන්නවා
-            Timer.periodic(const Duration(seconds: 1), (timer) {
-              if (timeLeft > 0) {
-                if (context.mounted) {
-                  setDialogState(() {
-                    timeLeft--;
-                  });
-                }
-              } else {
-                // වෙලාව ඉවරයි!
-                timer.cancel();
-                // Dialog එක Safe විදියට අයින් කරනවා
-                if (context.mounted && Navigator.canPop(context)) {
-                  Navigator.of(context).pop();
-                  _showSentConfirmation(); // යැව්වා කියලා පෙන්නනවා
-                }
-              }
-            });
-
-            return AlertDialog(
-              backgroundColor: const Color(0xFF1E293B),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.warning_amber_rounded,
-                    color: Colors.redAccent,
-                    size: 60,
-                  ),
-                  const SizedBox(height: 20),
-                  Text(
-                    "SENDING ALERT",
-                    style: GoogleFonts.orbitron(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    "$timeLeft",
-                    style: GoogleFonts.orbitron(
-                      color: Colors.redAccent,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 50,
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(context).pop(); // Manual Cancel
-                  },
-                  child: Text(
-                    "CANCEL",
-                    style: GoogleFonts.orbitron(color: Colors.white),
-                  ),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-  }
-
-  void _showSentConfirmation() {
-    HapticFeedback.mediumImpact();
-    // Dialog එක වැහුනට පස්සේ තමයි මේක රන් වෙන්නේ (Crash වෙන්නේ නෑ)
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: Colors.green,
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.all(20),
-        content: Row(
-          children: [
-            const Icon(Icons.check_circle, color: Colors.white),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                "Alert Sent Successfully!",
-                style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  // --- Theme Colors (පරණ ඇප් එකේ පාටවල්) ---
+  final Color _primaryGreen = const Color(0xFF00C853); // Viberant Green
+  final Color _darkBackground = const Color(0xFF0F172A);
+  final Color _cardColor = const Color(0xFF1E293B);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
-      // App Bar එක Clean කළා (Performance වැඩි කරන්න)
+      backgroundColor: _darkBackground,
+
+      // 1. App Bar
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: _cardColor,
         elevation: 0,
-        title: Text(
-          "AURA X",
-          style: GoogleFonts.orbitron(
-            fontWeight: FontWeight.bold,
-            letterSpacing: 2,
-            color: Colors.white,
-          ),
+        leading: Icon(Icons.security, color: _primaryGreen),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              "Parent Care X", // පරණ නම මතක් වෙන්න
+              style: GoogleFonts.poppins(
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                color: Colors.white,
+              ),
+            ),
+            Text(
+              "Admin Mode",
+              style: GoogleFonts.poppins(fontSize: 10, color: Colors.grey),
+            ),
+          ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.my_location, color: Colors.cyanAccent),
-            onPressed: _determinePosition,
+            icon: const Icon(Icons.notifications_outlined, color: Colors.white),
+            onPressed: () {},
+          ),
+          IconButton(
+            icon: const Icon(Icons.settings_outlined, color: Colors.white),
+            onPressed: () {},
           ),
         ],
       ),
+
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // SOS Button
+            // --- 2. Top Banner (Green Gradient - පරණ විදියටම) ---
             FadeInDown(
               child: Container(
                 width: double.infinity,
-                height: 80,
+                padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [Color(0xFFFF416C), Color(0xFFFF4B2B)],
+                    colors: [
+                      Color(0xFF00B09B),
+                      Color(0xFF96C93D),
+                    ], // Green Gradient
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(15),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.greenAccent.withOpacity(0.3),
+                      blurRadius: 15,
+                      offset: const Offset(0, 5),
+                    ),
+                  ],
                 ),
-                child: MaterialButton(
-                  onPressed: _triggerSOS,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Pulse(
-                        infinite: true,
-                        child: const Icon(
-                          Icons.warning_amber_rounded,
-                          color: Colors.white,
-                          size: 40,
-                        ),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        shape: BoxShape.circle,
                       ),
-                      const SizedBox(width: 15),
-                      Text(
-                        "SOS ALERT",
-                        style: GoogleFonts.orbitron(
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
+                      child: const Icon(
+                        Icons.emoji_events,
+                        color: Colors.white,
+                        size: 30,
                       ),
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: 15),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          "Top Walker",
+                          style: GoogleFonts.poppins(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                        Text(
+                          "Putha (You)",
+                          style: GoogleFonts.poppins(
+                            // Font එක Poppins කළා
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          "1,240 Steps today",
+                          style: GoogleFonts.poppins(
+                            color: Colors.white,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 25),
+            const SizedBox(height: 20),
 
-            // Family Grid (Clean UI for 2GB RAM)
-            Text(
-              "FAMILY MEMBERS",
-              style: GoogleFonts.poppins(
-                color: Colors.grey[400],
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.5,
-              ),
+            // --- 3. Family Grid ---
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              crossAxisSpacing: 15,
+              mainAxisSpacing: 15,
+              childAspectRatio: 0.75,
+              children: [
+                _buildMemberCard(
+                  name: "Putha (Me)",
+                  status: "Online • Relaxing",
+                  battery: "100%",
+                  isMe: true,
+                  color: _primaryGreen,
+                ),
+                _buildMemberCard(
+                  name: "Thaththa",
+                  status: "Malé, Maldives",
+                  battery: "85%",
+                  isMe: false,
+                  color: Colors.white, // අනිත් අයගේ බෝඩර් එක සුදු පාටින්
+                  lastSeen: "08:21 AM",
+                ),
+                _buildMemberCard(
+                  name: "Amma",
+                  status: "Home • Safe",
+                  battery: "42%",
+                  isMe: false,
+                  color: Colors.white,
+                  lastSeen: "Just now",
+                ),
+                _buildAddMemberCard(),
+              ],
             ),
-            const SizedBox(height: 15),
-            SizedBox(
-              height: 110,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  _buildFamilyAvatar("Dad", Colors.blue, "Driving"),
-                  _buildFamilyAvatar("Mom", Colors.pink, "Home"),
-                  _buildAddMemberButton(),
-                ],
-              ),
-            ),
-            const SizedBox(height: 25),
+          ],
+        ),
+      ),
 
-            // Map Area
-            FadeInUp(
-              child: Container(
-                height: 300,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.cyanAccent.withOpacity(0.3)),
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
-                  child: Stack(
-                    children: [
-                      FlutterMap(
-                        mapController: _mapController,
-                        options: MapOptions(
-                          initialCenter: _currentLocation,
-                          initialZoom: 13,
-                        ),
-                        children: [
-                          TileLayer(
-                            urlTemplate:
-                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                            userAgentPackageName: 'com.aurax.family',
-                          ),
-                          MarkerLayer(
-                            markers: [
-                              Marker(
-                                point: _currentLocation,
-                                width: 80,
-                                height: 80,
-                                child: const Icon(
-                                  Icons.location_pin,
-                                  color: Colors.redAccent,
-                                  size: 40,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                      if (_isLoadingLink)
-                        Container(
-                          color: Colors.black54,
-                          child: const Center(
-                            child: CircularProgressIndicator(
-                              color: Colors.cyanAccent,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
+      // --- 4. Bottom Nav (Green Active Color) ---
+      bottomNavigationBar: Container(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Colors.white10, width: 0.5)),
+        ),
+        child: BottomNavigationBar(
+          backgroundColor: _cardColor,
+          selectedItemColor: _primaryGreen, // Active එක කොළ පාට
+          unselectedItemColor: Colors.grey,
+          type: BottomNavigationBarType.fixed,
+          currentIndex: _selectedIndex,
+          onTap: (index) {
+            setState(() {
+              _selectedIndex = index;
+            });
+          },
+          selectedLabelStyle: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: FontWeight.bold,
+          ),
+          unselectedLabelStyle: GoogleFonts.poppins(fontSize: 10),
+          items: const [
+            BottomNavigationBarItem(
+              icon: Icon(Icons.security),
+              label: 'Safety',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.chat_bubble_outline),
+              label: 'Chat',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.home_rounded),
+              label: 'Home',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.dynamic_feed),
+              label: 'Feed',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.medical_services_outlined),
+              label: 'Meds',
             ),
           ],
         ),
@@ -305,50 +219,165 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _buildFamilyAvatar(String name, Color color, String status) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 20),
+  // --- Helper Widgets ---
+
+  Widget _buildMemberCard({
+    required String name,
+    required String status,
+    required String battery,
+    required bool isMe,
+    required Color color,
+    String? lastSeen,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: _cardColor,
+        borderRadius: BorderRadius.circular(15), // Rounded Corners
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black12,
+            blurRadius: 5,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          CircleAvatar(
-            radius: 30,
-            backgroundColor: const Color(0xFF1E293B),
-            child: Text(
-              name[0],
-              style: GoogleFonts.orbitron(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
+          // Avatar Ring
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: color, width: 2),
+            ),
+            child: CircleAvatar(
+              radius: 35,
+              backgroundColor: Colors.grey[800],
+              backgroundImage: isMe
+                  ? const AssetImage('assets/me.jpg')
+                  : null, // පස්සේ ෆොටෝ දාමු
+              child: !isMe
+                  ? Text(
+                      name[0],
+                      style: GoogleFonts.poppins(
+                        fontSize: 24,
+                        color: Colors.white,
+                      ),
+                    )
+                  : null,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
+
+          // Name
           Text(
             name,
-            style: GoogleFonts.poppins(color: Colors.white, fontSize: 14),
+            style: GoogleFonts.poppins(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+            ),
           ),
-          Text(status, style: GoogleFonts.poppins(color: color, fontSize: 10)),
+
+          // Status
+          Text(
+            status,
+            textAlign: TextAlign.center,
+            style: GoogleFonts.poppins(
+              color: isMe ? _primaryGreen : Colors.grey[400],
+              fontSize: 11,
+            ),
+          ),
+
+          if (lastSeen != null)
+            Text(
+              lastSeen,
+              style: GoogleFonts.poppins(color: Colors.grey[600], fontSize: 10),
+            ),
+
+          const Spacer(),
+
+          // Buttons / Battery
+          if (isMe)
+            Container(
+              margin: const EdgeInsets.only(bottom: 15),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.battery_full, color: Colors.green, size: 16),
+                  const SizedBox(width: 5),
+                  Text(
+                    battery,
+                    style: GoogleFonts.poppins(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Icon(
+                    Icons.directions_walk,
+                    color: Colors.orange,
+                    size: 16,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    "0",
+                    style: GoogleFonts.poppins(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(bottom: 15),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _buildCircleBtn(Icons.call, Colors.green),
+                  const SizedBox(width: 10),
+                  _buildCircleBtn(
+                    Icons.videocam,
+                    Colors.green,
+                  ), // කොළ පාට වීඩියෝ බට්න්
+                  const SizedBox(width: 10),
+                  _buildCircleBtn(Icons.message, Colors.green),
+                ],
+              ),
+            ),
         ],
       ),
     );
   }
 
-  Widget _buildAddMemberButton() {
-    return Padding(
-      padding: const EdgeInsets.only(right: 20),
-      child: Column(
-        children: [
-          const CircleAvatar(
-            radius: 30,
-            backgroundColor: Colors.transparent,
-            child: Icon(Icons.add, color: Colors.white),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            "Add",
-            style: GoogleFonts.poppins(color: Colors.white, fontSize: 14),
-          ),
-        ],
+  Widget _buildCircleBtn(IconData icon, Color color) {
+    return Container(
+      width: 35,
+      height: 35,
+      decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      child: Icon(icon, color: Colors.white, size: 18),
+    );
+  }
+
+  Widget _buildAddMemberCard() {
+    return Container(
+      decoration: BoxDecoration(
+        color: _cardColor,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: Colors.white10),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.add_circle_outline, color: _primaryGreen, size: 40),
+            const SizedBox(height: 10),
+            Text("Add Member", style: GoogleFonts.poppins(color: Colors.grey)),
+          ],
+        ),
       ),
     );
   }
