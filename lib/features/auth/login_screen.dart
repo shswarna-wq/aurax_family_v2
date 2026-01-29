@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:animate_do/animate_do.dart';
-// Dashboard එකට යන්න මේ import එක අනිවාර්යයි
 import '../dashboard/dashboard_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -12,132 +11,195 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  bool _isLoading = false;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A), // Deep Cyber Blue
-      body: Center(
+      backgroundColor: const Color(0xFF0F172A),
+      body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24.0),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Logo Animation
+              // 1. Header Section
               FadeInDown(
-                duration: const Duration(milliseconds: 1000),
-                child: Container(
-                  height: 120,
-                  width: 120,
-                  decoration: BoxDecoration(
-                    color: Colors.blueAccent.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.blueAccent, width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.blueAccent.withOpacity(0.3),
-                        blurRadius: 20,
-                        spreadRadius: 5,
+                duration: const Duration(milliseconds: 800),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.blueAccent.withOpacity(0.1),
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.blueAccent, width: 2),
                       ),
-                    ],
-                  ),
-                  child: Center(
-                    child: Text(
-                      "X",
-                      style: GoogleFonts.orbitron(
-                        fontSize: 60,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
+                      child: const Icon(
+                        Icons.shield_moon,
+                        color: Colors.blueAccent,
+                        size: 40,
                       ),
                     ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 30),
-
-              // 2. App Name
-              FadeInDown(
-                delay: const Duration(milliseconds: 200),
-                child: Text(
-                  "AURA X",
-                  style: GoogleFonts.orbitron(
-                    fontSize: 32,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                    letterSpacing: 5,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              FadeInDown(
-                delay: const Duration(milliseconds: 400),
-                child: Text(
-                  "Secure Your World",
-                  style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    color: Colors.grey[400],
-                  ),
+                    const SizedBox(height: 20),
+                    Text(
+                      "Welcome to\nAURA X",
+                      style: GoogleFonts.orbitron(
+                        fontSize: 36,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                        height: 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      "Choose how you want to connect to your family.",
+                      style: GoogleFonts.poppins(
+                        fontSize: 14,
+                        color: Colors.grey[400],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 50),
 
-              // 3. Login Button (Get Started)
+              // 2. Option 1: Create Family (For You/Admin)
               FadeInUp(
-                delay: const Duration(milliseconds: 600),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 55,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      // --- මෙන්න මෙතනයි අපි වෙනස් කළේ ---
-                      // Dashboard Screen එකට මාරු වෙන්න
-                      Navigator.pushReplacement(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const DashboardScreen(),
-                        ),
-                      );
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: Colors.black,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      elevation: 5,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.login, color: Colors.black),
-                        const SizedBox(width: 10),
-                        Text(
-                          "Get Started",
-                          style: GoogleFonts.poppins(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
+                delay: const Duration(milliseconds: 200),
+                child: _buildOptionCard(
+                  title: "I am a Guardian",
+                  subtitle: "Create a new family circle & monitor safety.",
+                  icon: Icons.admin_panel_settings_rounded,
+                  color: Colors.blueAccent,
+                  isPrimary: true,
+                  onTap: () {
+                    // මෙතනින් Google Login එකට යනවා (පස්සේ හදමු)
+                    _handleLogin(isParent: false);
+                  },
                 ),
               ),
 
               const SizedBox(height: 20),
 
-              // 4. Footer
+              // 3. Option 2: Join Family (For Parents/Elders)
               FadeInUp(
-                delay: const Duration(milliseconds: 800),
+                delay: const Duration(milliseconds: 400),
+                child: _buildOptionCard(
+                  title: "I am a Parent",
+                  subtitle: "Join an existing family using a code.",
+                  icon: Icons.family_restroom_rounded,
+                  color: Colors.purpleAccent,
+                  isPrimary: false,
+                  onTap: () {
+                    // මෙතනින් Code ගහන තැනට යනවා
+                    _handleLogin(isParent: true);
+                  },
+                ),
+              ),
+
+              const Spacer(),
+
+              // 4. Footer
+              Center(
                 child: Text(
-                  "Powered by Aura Intelligence",
+                  "Version 1.0.0 (Alpha)",
                   style: GoogleFonts.poppins(
+                    color: Colors.white24,
                     fontSize: 12,
-                    color: Colors.grey[600],
                   ),
                 ),
               ),
+              const SizedBox(height: 20),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  // Login Logic (Simulation)
+  void _handleLogin({required bool isParent}) async {
+    setState(() => _isLoading = true);
+
+    // පොඩි වෙලාවක් Loading පෙන්නනවා (Real Feeling එකට)
+    await Future.delayed(const Duration(milliseconds: 1500));
+
+    if (mounted) {
+      setState(() => _isLoading = false);
+      // කෙලින්ම Dashboard එකට යනවා (දැනට)
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(builder: (context) => const DashboardScreen()),
+      );
+    }
+  }
+
+  // ලස්සන කාඩ් හදන Widget එක
+  Widget _buildOptionCard({
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required Color color,
+    required bool isPrimary,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: isPrimary
+              ? color.withOpacity(0.1)
+              : Colors.white.withOpacity(0.05),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isPrimary ? color : Colors.white24,
+            width: isPrimary ? 2 : 1,
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: color.withOpacity(0.2),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, color: color, size: 30),
+            ),
+            const SizedBox(width: 20),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: GoogleFonts.orbitron(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    subtitle,
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      color: Colors.grey[400],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_ios,
+              color: Colors.white54,
+              size: 16,
+            ),
+          ],
         ),
       ),
     );
