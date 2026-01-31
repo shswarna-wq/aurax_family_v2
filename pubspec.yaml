@@ -9,46 +9,46 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  
-  # 🔥 Firebase
+
+  # 🔥 Firebase Core & Auth
   firebase_core: ^3.10.0
   firebase_auth: ^5.4.0
   cloud_firestore: ^5.6.0
   firebase_storage: ^12.4.0
-  
-  # 🔥 Sensors & Logic
-  geolocator: ^13.0.0
+
+  # 🔥 Google Services
+  google_sign_in: ^6.3.0
+  google_fonts: ^6.2.1
+
+  # 🔥 UI & Animations
+  animate_do: ^3.3.4
+  intl: ^0.19.0
+  timeago: ^3.7.0
+
+  # 🔥 Real Sensors (Location, Battery, Steps)
+  geolocator: ^13.0.2
   geocoding: ^3.0.0
-  battery_plus: ^6.2.0
+  battery_plus: ^6.2.1
   sensors_plus: ^6.1.0
   pedometer: ^4.0.2
   permission_handler: ^12.0.1
-  shared_preferences: ^2.3.0
-  intl: ^0.19.0
-  timeago: ^3.7.0
-  url_launcher: ^6.3.0
-  
-  # 🔥 Maps
+  vibration: ^3.1.3
+
+  # 🔥 Maps (OpenStreetMap)
   flutter_map: ^7.0.2
   latlong2: ^0.9.1
-  
-  # 🔥 Audio
-  audioplayers: ^6.1.0
-  vibration: ^3.1.3
-  flutter_local_notifications: ^17.2.0
-  
-  # 🔥 ZEGO CALLS
-  zego_uikit_prebuilt_call: ^4.20.0
-  zego_uikit_signaling_plugin: any
 
-  # 🔥 UI & Google Sign In
-  google_sign_in: ^6.3.0
+  # 🔥 Utilities & Storage
+  shared_preferences: ^2.3.0
+  url_launcher: ^6.3.0
   image_picker: ^1.1.2
   file_picker: ^10.3.8
-  
-  # ✅ මීට කලින් අමතක වූ පැකේජ් දෙක මෙන්න:
-  google_fonts: ^6.2.1
-  animate_do: ^3.3.4
+
+  # 🔥 Calls & Notifications (Zego & Audio)
+  audioplayers: ^6.1.0
+  flutter_local_notifications: ^17.2.0
+  zego_uikit_prebuilt_call: ^4.20.0
+  zego_uikit_signaling_plugin: any
 
 dev_dependencies:
   flutter_test:
@@ -57,3 +57,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  
+  # Assets ඕන නම් මෙතනට දාන්න
+  # assets:
+  #   - assets/images/
