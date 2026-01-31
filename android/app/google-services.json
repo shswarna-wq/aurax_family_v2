@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "165891953973",
+    "project_id": "aurax-a89b3",
+    "storage_bucket": "aurax-a89b3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:165891953973:android:1962ed54ed92b516e7e87c",
+        "android_client_info": {
+          "package_name": "com.aurax.family"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "165891953973-83n5afd1taqpuaho0lq33osqgllgstpb.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aurax.family",
+            "certificate_hash": "72bad981287c553702c4f3e2d42835da73a96b81"
+          }
+        },
+        {
+          "client_id": "165891953973-isqsme29h1eegh2bk0ihu828vcal6s6o.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAnk4YZ3XydwBaes3LrAdpydNuTSbYuJOQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "165891953973-isqsme29h1eegh2bk0ihu828vcal6s6o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

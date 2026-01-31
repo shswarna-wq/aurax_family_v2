@@ -1,4 +1,4 @@
-package com.aurax.family.aura_x
+package com.aurax.aura_x
 
 import io.flutter.embedding.android.FlutterActivity
 

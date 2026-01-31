@@ -1,7 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'features/auth/login_screen.dart';
 
-void main() {
+void main() async {
+  // Flutter Engine එක සූදානම් කිරීම
+  WidgetsFlutterBinding.ensureInitialized();
+
+  try {
+    // Firebase පණ ගැන්වීම (Error එකක් ආවත් ඇප් එක හිර වෙන්නේ නෑ)
+    await Firebase.initializeApp().timeout(const Duration(seconds: 10));
+    print("Firebase Success!");
+  } catch (e) {
+    print("Firebase Error or Timeout: $e");
+  }
+
   runApp(const AuraXApp());
 }
 
@@ -11,16 +23,13 @@ class AuraXApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      debugShowCheckedModeBanner: false, // Debug බැජ් එක අයින් කළා
+      debugShowCheckedModeBanner: false,
       title: 'AuraX',
-      theme: ThemeData.dark().copyWith(
-        scaffoldBackgroundColor: const Color(0xFF0F172A),
-        colorScheme: const ColorScheme.dark(
-          primary: Colors.blueAccent,
-          secondary: Colors.cyanAccent,
-        ),
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: const Color(0xFF00695C), // අපේ Green Theme එක
       ),
-      home: const LoginScreen(), // කෙලින්ම අපේ අලුත් Screen එකට යනවා
+      home: const LoginScreen(),
     );
   }
 }
