@@ -31,17 +31,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final Color _bgLight = const Color(0xFFF0F4F4);
   final Color _alertRed = const Color(0xFFD32F2F);
   final Color _safeGreen = const Color(0xFF2E7D32);
-  final Color _alertOrange = const Color(0xFFF57C00);
 
   @override
   void initState() {
     super.initState();
-    _sensorService.startTracking(); // Start Sensors
+    _sensorService.startTracking(); // Sensors ON
   }
 
-  // --- PhD Level Logic ---
-
-  // 1. Distance Calculation (Haversine)
+  // --- Functions ---
   double _getDistanceInKm(double lat1, double lon1, double lat2, double lon2) {
     var p = 0.017453292519943295;
     var a = 0.5 -
@@ -55,7 +52,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return km < 1 ? "${(km * 1000).toInt()} m" : "${km.toStringAsFixed(1)} km";
   }
 
-  // 2. Online Check (Green Dot Logic - 5 mins threshold)
   bool _isOnline(Timestamp? lastSeen) {
     if (lastSeen == null) return false;
     return DateTime.now().difference(lastSeen.toDate()).inMinutes < 5;
@@ -68,8 +64,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (diff.inMinutes < 60) return "${diff.inMinutes}m ago";
     return "${diff.inHours}h ago";
   }
-
-  String _getLocalTime() => DateFormat('hh:mm a').format(DateTime.now());
 
   Future<void> _signOut() async {
     await FirebaseAuth.instance.signOut();
@@ -86,7 +80,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: Text("Remove Member",
             style: GoogleFonts.poppins(
                 color: _alertRed, fontWeight: FontWeight.bold)),
-        content: Text("Are you sure you want to remove $name?"),
+        content: Text("Remove $name from family?"),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
@@ -107,7 +101,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  // 🔥 1. Leaderboard Popup (Step Champion List)
+  // --- LEADERBOARD POPUP ---
   void _showLeaderboard(String familyCode) {
     showModalBottomSheet(
       context: context,
@@ -143,20 +137,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           leading: CircleAvatar(
                               backgroundColor:
                                   index == 0 ? Colors.amber : Colors.grey[300],
-                              child: Text("${index + 1}",
-                                  style: TextStyle(
-                                      color: index == 0
-                                          ? Colors.white
-                                          : Colors.black,
-                                      fontWeight: FontWeight.bold))),
+                              child: Text("${index + 1}")),
                           title: Text(data['nickname'] ?? "Unknown",
                               style: GoogleFonts.poppins(
                                   fontWeight: FontWeight.bold)),
                           trailing: Text("${data['steps'] ?? 0} Steps",
                               style: GoogleFonts.poppins(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: _tealPrimary)),
+                                  color: _tealPrimary,
+                                  fontWeight: FontWeight.bold)),
                         );
                       },
                     );
@@ -172,255 +160,267 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    Widget currentScreen;
-    switch (_selectedIndex) {
-      case 0:
-        currentScreen = const SafetyTab();
-        break; // 🔥 Safety Tab with Weather
-      case 1:
-        currentScreen = const Center(child: Text("Connect"));
-        break;
-      case 4:
-        currentScreen = const Center(child: Text("Meds"));
-        break;
-      case 2:
-      default:
-        currentScreen = _buildHomeDashboard();
-        break; // 🔥 Home
-    }
-
-    return Scaffold(
-      backgroundColor: _bgLight,
-      body: currentScreen,
-      bottomNavigationBar: Theme(
-        data: Theme.of(context).copyWith(canvasColor: _tealDark),
-        child: BottomNavigationBar(
-          currentIndex: _selectedIndex,
-          onTap: (index) {
-            if (index == 5)
-              _signOut();
-            else
-              setState(() => _selectedIndex = index);
-          },
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: _tealDark,
-          selectedItemColor: _tealLight,
-          unselectedItemColor: Colors.white38,
-          items: const [
-            BottomNavigationBarItem(
-                icon: Icon(Icons.shield_outlined), label: 'Safety'),
-            BottomNavigationBarItem(
-                icon: Icon(Icons.connect_without_contact), label: 'Connect'),
-            BottomNavigationBarItem(
-                icon: Icon(Icons.home_filled), label: 'Home'),
-            BottomNavigationBarItem(
-                icon: Icon(Icons.feed_outlined), label: 'Feed'),
-            BottomNavigationBarItem(
-                icon: Icon(Icons.medical_services_outlined), label: 'Meds'),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // 🔥 HOME DASHBOARD CONTENT
-  Widget _buildHomeDashboard() {
+    // 🔥 Get Family Code once for all tabs
     return StreamBuilder<DocumentSnapshot>(
-      stream: _firestore.collection('users').doc(user?.uid).snapshots(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData)
-          return Center(child: CircularProgressIndicator(color: _tealPrimary));
+        stream: _firestore.collection('users').doc(user?.uid).snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData)
+            return const Scaffold(
+                body: Center(child: CircularProgressIndicator()));
 
-        var myData = snapshot.data!.data() as Map<String, dynamic>?;
-        String familyCode = myData?['familyCode'] ?? "No Code";
-        double? myLat = myData?['latitude'];
-        double? myLon = myData?['longitude'];
+          var myData = snapshot.data!.data() as Map<String, dynamic>;
+          String familyCode = myData['familyCode'] ?? "";
 
-        return Column(
-          children: [
-            // Header
-            Container(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [_tealDark, _tealPrimary]),
-                  borderRadius:
-                      const BorderRadius.vertical(bottom: Radius.circular(30))),
-              padding: const EdgeInsets.fromLTRB(25, 60, 25, 25),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text("AuraX Protect",
-                            style: GoogleFonts.poppins(
-                                fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white)),
-                        Text("Code: $familyCode",
-                            style: GoogleFonts.poppins(
-                                fontSize: 13, color: Colors.white70)),
-                      ]),
-                  IconButton(
-                      icon: const Icon(Icons.logout, color: Colors.white),
-                      onPressed: _signOut),
+          Widget currentScreen;
+          switch (_selectedIndex) {
+            case 0:
+              currentScreen = const SafetyTab();
+              break; // Safety
+            case 1:
+              currentScreen =
+                  ConnectTab(familyCode: familyCode, myUid: user!.uid);
+              break; // 🔥 Connect Fixed
+            case 4:
+              currentScreen = const Center(child: Text("Meds"));
+              break;
+            case 2:
+            default:
+              currentScreen = _buildHomeDashboard(myData, familyCode);
+              break; // Home
+          }
+
+          return Scaffold(
+            backgroundColor: _bgLight,
+            body: currentScreen,
+            bottomNavigationBar: Theme(
+              data: Theme.of(context).copyWith(canvasColor: _tealDark),
+              child: BottomNavigationBar(
+                currentIndex: _selectedIndex,
+                onTap: (index) {
+                  if (index == 5)
+                    _signOut();
+                  else
+                    setState(() => _selectedIndex = index);
+                },
+                type: BottomNavigationBarType.fixed,
+                backgroundColor: _tealDark,
+                selectedItemColor: _tealLight,
+                unselectedItemColor: Colors.white38,
+                items: const [
+                  BottomNavigationBarItem(
+                      icon: Icon(Icons.shield_outlined), label: 'Safety'),
+                  BottomNavigationBarItem(
+                      icon: Icon(Icons.connect_without_contact),
+                      label: 'Connect'),
+                  BottomNavigationBarItem(
+                      icon: Icon(Icons.home_filled), label: 'Home'),
+                  BottomNavigationBarItem(
+                      icon: Icon(Icons.feed_outlined), label: 'Feed'),
+                  BottomNavigationBarItem(
+                      icon: Icon(Icons.medical_services_outlined),
+                      label: 'Meds'),
                 ],
               ),
             ),
+          );
+        });
+  }
 
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    // 🔥 Step Champion Banner (Clickable & Shows Name)
-                    StreamBuilder<QuerySnapshot>(
-                      stream: _firestore
-                          .collection('users')
-                          .where('familyCode', isEqualTo: familyCode)
-                          .orderBy('steps', descending: true)
-                          .limit(1)
-                          .snapshots(),
-                      builder: (context, snap) {
-                        String champName = "Nobody";
-                        int champSteps = 0;
-                        if (snap.hasData && snap.data!.docs.isNotEmpty) {
-                          var d = snap.data!.docs.first.data()
-                              as Map<String, dynamic>;
-                          champName = d['nickname'] ?? "Unknown";
-                          champSteps = d['steps'] ?? 0;
-                        }
-                        return GestureDetector(
-                          onTap: () =>
-                              _showLeaderboard(familyCode), // 🔥 Click Event
-                          child: FadeInDown(
-                            child: Container(
-                              margin: const EdgeInsets.only(bottom: 20),
-                              padding: const EdgeInsets.all(15),
-                              decoration: BoxDecoration(
-                                  gradient: const LinearGradient(colors: [
-                                    Color(0xFFFFD700),
-                                    Color(0xFFFFA000)
-                                  ]),
-                                  borderRadius: BorderRadius.circular(20),
-                                  boxShadow: [
-                                    BoxShadow(
-                                        color: Colors.orange.withOpacity(0.3),
-                                        blurRadius: 10)
-                                  ]),
-                              child: Row(children: [
-                                const Icon(Icons.emoji_events,
-                                    color: Colors.white, size: 32),
-                                const SizedBox(width: 15),
-                                Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text("Step Champion 🏆",
-                                          style: GoogleFonts.poppins(
-                                              fontSize: 12,
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold)),
-                                      Text(champName,
-                                          style: GoogleFonts.poppins(
-                                              fontSize: 18,
-                                              color: Colors.white,
-                                              fontWeight: FontWeight
-                                                  .bold)), // Shows Name
-                                    ]),
-                                const Spacer(),
-                                Text("$champSteps",
+  // --- HOME DASHBOARD ---
+  Widget _buildHomeDashboard(Map<String, dynamic> myData, String familyCode) {
+    return Column(
+      children: [
+        // Header
+        Container(
+          decoration: BoxDecoration(
+              gradient: LinearGradient(colors: [_tealDark, _tealPrimary]),
+              borderRadius:
+                  const BorderRadius.vertical(bottom: Radius.circular(30))),
+          padding: const EdgeInsets.fromLTRB(25, 60, 25, 25),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text("AuraX Protect",
+                    style: GoogleFonts.poppins(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white)),
+                Text("Code: $familyCode",
+                    style: GoogleFonts.poppins(
+                        fontSize: 13, color: Colors.white70)),
+              ]),
+              IconButton(
+                  icon: const Icon(Icons.logout, color: Colors.white),
+                  onPressed: _signOut),
+            ],
+          ),
+        ),
+
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              children: [
+                // 🔥 Step Champion Banner (Fixed Blinking)
+                StreamBuilder<QuerySnapshot>(
+                  stream: _firestore
+                      .collection('users')
+                      .where('familyCode', isEqualTo: familyCode)
+                      .orderBy('steps', descending: true)
+                      .limit(1)
+                      .snapshots(),
+                  builder: (context, snap) {
+                    // Default Data
+                    String champName = "Start Walking";
+                    int champSteps = 0;
+
+                    if (snap.hasData && snap.data!.docs.isNotEmpty) {
+                      var d =
+                          snap.data!.docs.first.data() as Map<String, dynamic>;
+                      champName = d['nickname'] ?? "Unknown";
+                      champSteps = d['steps'] ?? 0;
+                    }
+
+                    // Removed FadeInDown to stop blinking on update
+                    return GestureDetector(
+                      onTap: () => _showLeaderboard(familyCode),
+                      child: Container(
+                        margin: const EdgeInsets.only(bottom: 20),
+                        padding: const EdgeInsets.all(15),
+                        decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                                colors: [Color(0xFFFFD700), Color(0xFFFFA000)]),
+                            borderRadius: BorderRadius.circular(20),
+                            boxShadow: [
+                              BoxShadow(
+                                  color: Colors.orange.withOpacity(0.3),
+                                  blurRadius: 10)
+                            ]),
+                        child: Row(children: [
+                          const Icon(Icons.emoji_events,
+                              color: Colors.white, size: 32),
+                          const SizedBox(width: 15),
+                          Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text("Step Champion 🏆",
                                     style: GoogleFonts.poppins(
-                                        fontSize: 22,
+                                        fontSize: 12,
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold)),
+                                Text(champName,
+                                    style: GoogleFonts.poppins(
+                                        fontSize: 18,
                                         color: Colors.white,
                                         fontWeight: FontWeight.bold)),
                               ]),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
-
-                    // Cards List
-                    if (myData != null)
-                      _buildMasterMemberCard(myData, myLat, myLon, isMe: true),
-
-                    const SizedBox(height: 20),
-                    Text("Family Members",
-                        style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.grey[700])),
-                    const SizedBox(height: 10),
-
-                    StreamBuilder<QuerySnapshot>(
-                      stream: _firestore
-                          .collection('users')
-                          .where('familyCode', isEqualTo: familyCode)
-                          .snapshots(),
-                      builder: (context, familySnapshot) {
-                        if (!familySnapshot.hasData)
-                          return const Center(
-                              child: CircularProgressIndicator());
-                        var members = familySnapshot.data!.docs
-                            .where((m) => m['uid'] != user!.uid)
-                            .toList();
-                        return ListView.builder(
-                          shrinkWrap: true,
-                          physics: const NeverScrollableScrollPhysics(),
-                          itemCount: members.length,
-                          itemBuilder: (context, index) {
-                            var mData =
-                                members[index].data() as Map<String, dynamic>;
-                            return _buildMasterMemberCard(mData, myLat, myLon,
-                                isMe: false);
-                          },
-                        );
-                      },
-                    ),
-                  ],
+                          const Spacer(),
+                          Text("$champSteps",
+                              style: GoogleFonts.poppins(
+                                  fontSize: 22,
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold)),
+                        ]),
+                      ),
+                    );
+                  },
                 ),
-              ),
+
+                // My Card
+                _buildMemberCard(myData, isMe: true),
+                const SizedBox(height: 20),
+                Text("Family Members",
+                    style: GoogleFonts.poppins(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.grey[700])),
+                const SizedBox(height: 10),
+
+                // Family List
+                StreamBuilder<QuerySnapshot>(
+                  stream: _firestore
+                      .collection('users')
+                      .where('familyCode', isEqualTo: familyCode)
+                      .snapshots(),
+                  builder: (context, familySnapshot) {
+                    if (!familySnapshot.hasData)
+                      return const Center(child: CircularProgressIndicator());
+                    var members = familySnapshot.data!.docs
+                        .where((m) => m['uid'] != user!.uid)
+                        .toList();
+
+                    if (members.isEmpty)
+                      return const Text("No family members yet.");
+
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      itemCount: members.length,
+                      itemBuilder: (context, index) {
+                        var mData =
+                            members[index].data() as Map<String, dynamic>;
+                        // Pass my location to calculate distance
+                        return _buildMemberCard(mData,
+                            isMe: false,
+                            myLat: myData['latitude'],
+                            myLng: myData['longitude']);
+                      },
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 
-  // --- 🔥 The Masterpiece Card (All Fixes Included) ---
-  Widget _buildMasterMemberCard(
-      Map<String, dynamic> data, double? myLat, double? myLon,
-      {required bool isMe}) {
+  // --- 🔥 MEMBER CARD (ALL FIXES) ---
+  Widget _buildMemberCard(Map<String, dynamic> data,
+      {required bool isMe, double? myLat, double? myLng}) {
     String name = isMe ? "Me" : (data['nickname'] ?? "Member");
     int battery = data['batteryLevel'] ?? 100;
 
-    // 🔥 2. Battery Indicator Fix
-    bool isCharging = data['isCharging'] ?? false;
+    // 🔥 Battery Charging Check (Must check 'true')
+    bool isCharging = data['isCharging'] == true;
 
     int steps = data['steps'] ?? 0;
-    String status = data['status'] ?? "Active";
+    String status = data['status'] ?? "Active"; // 🔥 Walking/Driving Status
     Timestamp? lastSeen = data['lastLogin'];
-    // 🔥 5. Address Fix (Shows Location Name)
     String address = data['address'] ?? "Locating...";
     String uid = data['uid'];
 
-    // 🔥 3. Distance Calculation
-    double distKm = isMe
-        ? 0.0
-        : _getDistanceInKm(myLat ?? 0, myLon ?? 0, data['latitude'] ?? 0,
-            data['longitude'] ?? 0);
+    // 🔥 Distance Calculation Logic
+    double distKm = 0.0;
+    if (!isMe &&
+        myLat != null &&
+        myLng != null &&
+        data['latitude'] != null &&
+        data['longitude'] != null) {
+      distKm =
+          _getDistanceInKm(myLat, myLng, data['latitude'], data['longitude']);
+    }
     String distanceStr = isMe ? "Here" : _formatDistance(distKm);
 
-    // 🔥 6. Online Green Dot
     bool isOnline = isMe ? true : _isOnline(lastSeen);
-    bool isDanger = (data['isSOS'] ?? false);
+    bool isDanger = (data['isSOS'] == true);
 
-    // Battery Colors
+    // Battery Icon Logic
     IconData batIcon =
         isCharging ? Icons.battery_charging_full : Icons.battery_std;
     Color batColor = isCharging
         ? Colors.green[700]!
         : (battery < 20 ? Colors.red : Colors.black);
+
+    // Status Icon Logic
+    IconData statusIcon = Icons.accessibility;
+    if (status.contains("Walking"))
+      statusIcon = Icons.directions_walk;
+    else if (status.contains("Driving"))
+      statusIcon = Icons.directions_car;
+    else if (status.contains("Sleeping")) statusIcon = Icons.bed;
 
     return GestureDetector(
       onLongPress: (!isMe) ? () => _removeMember(uid, name) : null,
@@ -443,7 +443,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 padding: const EdgeInsets.all(15),
                 child: Row(children: [
                   Stack(children: [
-                    // Avatar
                     CircleAvatar(
                         radius: 30,
                         backgroundColor: _bgLight,
@@ -458,22 +457,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     fontSize: 24))
                             : null),
 
-                    // 🔥 Charging Indicator (Yellow Bolt in White Circle)
+                    // 🔥 Charging Indicator (Yellow Bolt)
                     if (isCharging)
                       Positioned(
                           right: 0,
                           bottom: 0,
                           child: Container(
                               padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  shape: BoxShape.circle,
-                                  border:
-                                      Border.all(color: Colors.grey.shade300)),
+                              decoration: const BoxDecoration(
+                                  color: Colors.white, shape: BoxShape.circle),
                               child: const Icon(Icons.bolt,
                                   color: Colors.amber, size: 20))),
 
-                    // 🔥 Online Green Dot
+                    // Online Dot
                     if (isOnline && !isMe)
                       Positioned(
                           right: 2,
@@ -488,8 +484,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       color: Colors.white, width: 2)))),
                   ]),
                   const SizedBox(width: 15),
-
-                  // Name + Address
                   Expanded(
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -503,30 +497,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis),
                       ])),
-
-                  // 🔥 4. Map Button (Goes to Specific Location)
                   IconButton(
                       icon: const Icon(Icons.map, color: Colors.blue),
                       onPressed: () {
-                        if (data['latitude'] != null &&
-                            data['longitude'] != null) {
+                        if (data['latitude'] != null) {
                           Navigator.push(
                               context,
                               MaterialPageRoute(
                                   builder: (context) => MapScreen(
                                       initialLat: data['latitude'],
                                       initialLng: data['longitude'])));
-                        } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                  content: Text("Location not available yet")));
                         }
                       }),
                 ]),
               ),
               const Divider(height: 1),
-
-              // Stats
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: Row(
@@ -537,11 +522,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _buildStat(Icons.directions_walk, "$steps", _tealPrimary,
                           "Steps"),
                       _buildStat(Icons.near_me, distanceStr, _tealDark, "Dist"),
-                      _buildStat(
-                          Icons.history,
-                          isMe ? "Now" : _formatLastSeen(lastSeen),
-                          isOnline ? _safeGreen : Colors.grey,
-                          "Active"),
+
+                      // 🔥 Activity Status
+                      _buildStat(statusIcon, status.split(" ")[0],
+                          Colors.purple, "Activity"),
                     ]),
               ),
               if (isDanger)
@@ -571,16 +555,88 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 }
 
-// --- 🔥 SAFETY TAB WIDGET (With Weather) ---
+// --- 🔥 CONNECT TAB (Family List for Chat/Call) ---
+class ConnectTab extends StatelessWidget {
+  final String familyCode;
+  final String myUid;
+  const ConnectTab({super.key, required this.familyCode, required this.myUid});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+          title: const Text("Family Connect"),
+          backgroundColor: const Color(0xFF004D40),
+          foregroundColor: Colors.white),
+      body: StreamBuilder<QuerySnapshot>(
+        stream: FirebaseFirestore.instance
+            .collection('users')
+            .where('familyCode', isEqualTo: familyCode)
+            .snapshots(),
+        builder: (context, snapshot) {
+          if (!snapshot.hasData)
+            return const Center(child: CircularProgressIndicator());
+          var members = snapshot.data!.docs
+              .where((m) => m['uid'] != myUid)
+              .toList(); // Filter me out
+
+          if (members.isEmpty)
+            return const Center(child: Text("No family members found."));
+
+          return ListView.builder(
+            padding: const EdgeInsets.all(10),
+            itemCount: members.length,
+            itemBuilder: (context, index) {
+              var m = members[index].data() as Map<String, dynamic>;
+              return Card(
+                elevation: 3,
+                margin: const EdgeInsets.only(bottom: 10),
+                child: ListTile(
+                  leading: CircleAvatar(
+                      backgroundImage: m['photoUrl'] != null
+                          ? NetworkImage(m['photoUrl'])
+                          : null,
+                      child: m['photoUrl'] == null
+                          ? Text(m['nickname'][0])
+                          : null),
+                  title: Text(m['nickname'],
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  subtitle: const Text("Tap to chat"),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                          icon: const Icon(Icons.call, color: Colors.green),
+                          onPressed: () {}),
+                      IconButton(
+                          icon: const Icon(Icons.videocam, color: Colors.blue),
+                          onPressed: () {}),
+                    ],
+                  ),
+                  onTap: () {
+                    // Navigate to Chat Screen (Logic to be added later)
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                        content:
+                            Text("Chat with ${m['nickname']} coming soon!")));
+                  },
+                ),
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+}
+
+// --- 🔥 SAFETY TAB WIDGET (SOS + Weather) ---
 class SafetyTab extends StatelessWidget {
   const SafetyTab({super.key});
 
   @override
   Widget build(BuildContext context) {
     final User? user = FirebaseAuth.instance.currentUser;
-    final String currentMonth = DateFormat('MMMM yyyy').format(DateTime.now());
     final int today = DateTime.now().day;
-    // 🔥 7. Weather Logic (Mock for UI)
     final int hour = DateTime.now().hour;
     final bool isNight = hour > 18 || hour < 6;
 
@@ -607,7 +663,7 @@ class SafetyTab extends StatelessWidget {
                         color: const Color(0xFF004D40))),
                 const SizedBox(height: 20),
 
-                // Weather & Time Card
+                // Weather Card
                 FadeInDown(
                   child: Container(
                     width: double.infinity,
@@ -623,10 +679,7 @@ class SafetyTab extends StatelessWidget {
                                     const Color(0xFF29B6F6),
                                     const Color(0xFF039BE5)
                                   ]),
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [
-                          BoxShadow(color: Colors.black26, blurRadius: 10)
-                        ]),
+                        borderRadius: BorderRadius.circular(20)),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -701,7 +754,7 @@ class SafetyTab extends StatelessWidget {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(20)),
                   child: Column(children: [
-                    Text(currentMonth,
+                    Text(DateFormat('MMMM yyyy').format(DateTime.now()),
                         style:
                             GoogleFonts.poppins(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 10),
