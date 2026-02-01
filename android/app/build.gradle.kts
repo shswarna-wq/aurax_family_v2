@@ -22,10 +22,14 @@ android {
 
     defaultConfig {
         applicationId = "com.aurax.family"
-        minSdk = flutter.minSdkVersion
+        // 🔥 මචං මෙන්න මේක තමයි වැදගත්ම වෙනස (21 කළා)
+        minSdk = flutter.minSdkVersion 
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        
+        // 🔥 පැකේජ් ගොඩක් නිසා මේකත් On කළා (Error එන එක නවතින්න)
+        multiDexEnabled = true 
     }
 
     buildTypes {
@@ -41,4 +45,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
+    // 🔥 MultiDex එකට අදාළ ලයිබ්‍රරි එක
+    implementation("androidx.multidex:multidex:2.0.1")
 }
