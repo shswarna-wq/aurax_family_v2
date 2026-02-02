@@ -1,18 +1,26 @@
-import 'screens/dashboard/main_navigation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-// 🔥 අපේ ෆයිල් ටික
+// Services & Screens
+import 'services/tracking_service.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/role_selection_screen.dart';
-import 'screens/dashboard/dashboard_screen.dart'; // පසුව මෙතනට main_navigation.dart දාමු
+import 'screens/dashboard/main_navigation.dart';
 import 'core/app_theme.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
+
+  // 🔥 Start Background Service
+  try {
+    await initializeService();
+  } catch (e) {
+    print("Service Error: $e");
+  }
+
   runApp(const AuraXApp());
 }
 
@@ -24,55 +32,78 @@ class AuraXApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'AuraX Family Safety',
-      theme: AppTheme.lightTheme, // අපි හදපු Theme එක
+      theme: AppTheme.lightTheme,
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, authSnapshot) {
-          // 1. Auth Connection එක ලෝඩ් වෙනකම්
+          // 1. Auth Loading...
           if (authSnapshot.connectionState == ConnectionState.waiting) {
             return const Scaffold(
                 body: Center(child: CircularProgressIndicator()));
           }
 
-          // 2. යූසර් ලොග් වෙලා ඉන්නවා නම් (Logged In)
-          if (authSnapshot.hasData) {
+          // 2. User Logged In?
+          if (authSnapshot.hasData && authSnapshot.data != null) {
             return StreamBuilder<DocumentSnapshot>(
               stream: FirebaseFirestore.instance
                   .collection('users')
                   .doc(authSnapshot.data!.uid)
                   .snapshots(),
               builder: (context, userSnapshot) {
-                // Firestore Data ලෝඩ් වෙනකම්
+                // Firestore Loading...
                 if (userSnapshot.connectionState == ConnectionState.waiting) {
                   return const Scaffold(
                       body: Center(child: CircularProgressIndicator()));
                 }
 
-                // යූසර්ගේ Profile එක Firestore එකේ නැත්නම් -> Role Selection
-                if (!userSnapshot.hasData || !userSnapshot.data!.exists) {
-                  return const RoleSelectionScreen();
+                // 3. User Data Logic (The Gatekeeper)
+                if (userSnapshot.hasData &&
+                    userSnapshot.data != null &&
+                    userSnapshot.data!.exists) {
+                  Map<String, dynamic>? data =
+                      userSnapshot.data!.data() as Map<String, dynamic>?;
+
+                  if (data != null) {
+                    // Check if setup is COMPLETE (Has Nickname & Code)
+                    if (data.containsKey('familyCode') &&
+                        data['familyCode'] != null &&
+                        data['familyCode'].toString().isNotEmpty &&
+                        data.containsKey('nickname') &&
+                        data['nickname'] != null &&
+                        data['nickname'].toString().isNotEmpty) {
+                      // ✅ All good -> Dashboard
+                      return const MainNavigation();
+                    }
+
+                    // ⚠️ SETUP INCOMPLETE:
+                    // If we are here, user is logged in but missing Name/Role.
+                    // We need to pass the existing 'role' and 'familyCode' to RoleSelectionScreen
+                    // so it doesn't get confused.
+
+                    String? existingCode = data['familyCode'];
+                    String? role = data['role'];
+
+                    // If role is 'member', we treat it as Join Mode.
+                    // If 'admin', treat as Create Mode (isJoinMode = false).
+                    bool isJoin = (role == 'member');
+
+                    return RoleSelectionScreen(
+                      isJoinMode: isJoin,
+                      familyCode: existingCode,
+                    );
+                  }
                 }
 
-                final userData =
-                    userSnapshot.data!.data() as Map<String, dynamic>;
-
-                // 🔥 Master Check:
-                // Role එක හෝ Nickname එක හිස් නම්, ආයේ Setup එකට යවනවා.
-                // මේකෙන් අර "නම දාන්න කලින් ඇප් එක වැහුවොත්" වෙන අවුල හරි යනවා.
-                if (userData['role'] == null ||
-                    userData['role'] == '' ||
-                    userData['nickname'] == null ||
-                    userData['nickname'] == '') {
-                  return const RoleSelectionScreen();
-                }
-
-                // ✅ හැමදේම හරි නම් (Role + Nickname තියෙනවා නම්) -> Dashboard එකට
-                return const MainNavigation();
+                // ❌ No Data at all -> Treat as fresh start (Create Mode default)
+                return const RoleSelectionScreen(
+                  isJoinMode: false,
+                  familyCode: null,
+                );
               },
             );
           }
 
-          // 3. යූසර් ලොග් වෙලා නැත්නම් -> Login Screen
+          // 4. Not Logged In -> Login Screen
           return const LoginScreen();
         },
       ),

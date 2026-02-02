@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/app_colors.dart';
-import '../../services/auth_service.dart';
+import 'role_selection_screen.dart'; // Next Screen
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -10,44 +13,94 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final AuthService _authService = AuthService();
   final TextEditingController _codeController = TextEditingController();
   bool _isLoading = false;
 
-  // 1️⃣ Admin (Child) Login
-  void _startNewFamily() async {
+  // 🔴 1. ADMIN LOGIN (Starts with Google - Secure Backup)
+  Future<void> _startNewFamily() async {
     setState(() => _isLoading = true);
-    final user = await _authService.createFamilyWithGoogle();
-    if (mounted) {
-      setState(() => _isLoading = false);
-      if (user == null) _showError("Google Login Failed");
+    try {
+      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      if (googleUser == null) {
+        setState(() => _isLoading = false);
+        return;
+      }
+
+      final GoogleSignInAuthentication googleAuth =
+          await googleUser.authentication;
+      final AuthCredential credential = GoogleAuthProvider.credential(
+        accessToken: googleAuth.accessToken,
+        idToken: googleAuth.idToken,
+      );
+
+      // Sign in to Firebase
+      UserCredential userCred =
+          await FirebaseAuth.instance.signInWithCredential(credential);
+
+      if (userCred.user != null) {
+        if (mounted) {
+          // Admin Mode = Create
+          Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                  builder: (_) =>
+                      const RoleSelectionScreen(isJoinMode: false)));
+        }
+      }
+    } catch (e) {
+      _showError("Login Error: $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  // 2️⃣ Parent (Member) Login
-  void _connectToFamily() async {
-    String code = _codeController.text.trim();
-    if (code.length < 6) {
-      _showError("කරුණාකර ඉලක්කම් 6 කේතය ඇතුළත් කරන්න.");
-      return;
+  // 🟢 2. MEMBER LOGIN (Code Only - Anonymous / Direct Entry)
+  Future<void> _joinWithCode() async {
+    String inputCode = _codeController.text.trim();
+    if (inputCode.length < 6) {
+      return _showError("Please enter a valid 6-digit code.");
     }
 
     setState(() => _isLoading = true);
-    final user = await _authService.joinWithCode(code);
 
-    if (mounted) {
-      setState(() => _isLoading = false);
-      if (user == null) _showError("කේතය වැරදියි හෝ පවුල සොයාගත නොහැක.");
+    try {
+      // Step A: කෝඩ් එක ඇත්තටම තියෙනවද කියලා බලනවා (Security Check)
+      final querySnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .where('familyCode', isEqualTo: inputCode)
+          .where('role',
+              isEqualTo: 'admin') // Admin කෙනෙක් ඉන්නවද මේ කෝඩ් එකෙන්?
+          .limit(1)
+          .get();
+
+      if (querySnapshot.docs.isEmpty) {
+        setState(() => _isLoading = false);
+        return _showError("Invalid Family Code! No family found.");
+      }
+
+      // Step B: කෝඩ් එක හරි නම්, Anonymous Login (Google ඕන නෑ)
+      UserCredential userCred = await FirebaseAuth.instance.signInAnonymously();
+
+      if (userCred.user != null) {
+        if (mounted) {
+          // Member Mode = Join (Pass the verified code)
+          Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => RoleSelectionScreen(
+                      isJoinMode: true, familyCode: inputCode)));
+        }
+      }
+    } catch (e) {
+      _showError("Join Error: $e");
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
     }
   }
 
-  void _showError(String message) {
+  void _showError(String msg) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-          content: Text(message),
-          backgroundColor: Colors.redAccent,
-          behavior: SnackBarBehavior.floating),
-    );
+        SnackBar(content: Text(msg), backgroundColor: Colors.red));
   }
 
   @override
@@ -55,155 +108,129 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 30),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              // 🔥 Emotion-based Branding
-              const Icon(Icons.favorite_rounded,
-                  size: 70, color: AppColors.primary),
-              const SizedBox(height: 10),
-              const Text("AuraX Family",
-                  style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                      color: AppColors.textDark)),
-              const Text("ආදරයයි, රැකවරණයයි. එකම තැනක.",
-                  style: TextStyle(color: Colors.grey, fontSize: 14)),
-
-              const SizedBox(height: 50),
-
-              // 🔥 Card 1: Start Family (For Children/Admin)
-              _buildOptionCard(
-                title: "මම පවුලක් ආරම්භ කරනවා",
-                subtitle: "දරුවන් හෝ භාරකරුවන් සඳහා (Admin)",
-                icon: Icons.add_home_work_rounded,
-                color: Colors.blue.shade50,
-                iconColor: Colors.blue,
-                onTap: _startNewFamily,
-                isLoading: _isLoading,
-                isGoogle: true,
-              ),
-
-              const SizedBox(height: 20),
-
-              const Row(children: [
-                Expanded(child: Divider()),
-                Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 10),
-                    child: Text("OR", style: TextStyle(color: Colors.grey))),
-                Expanded(child: Divider())
-              ]),
-
-              const SizedBox(height: 20),
-
-              // 🔥 Card 2: Join Family (For Parents)
-              Container(
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.green.withOpacity(0.3)),
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              children: [
+                // Header UI
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                      color: AppColors.primary.withOpacity(0.1),
+                      shape: BoxShape.circle),
+                  child: const Icon(Icons.shield_rounded,
+                      size: 70, color: AppColors.primary),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(children: [
-                      Icon(Icons.link_rounded, color: Colors.green),
-                      SizedBox(width: 10),
-                      Text("දෙමාපියන් සම්බන්ධ කිරීම",
+                const SizedBox(height: 20),
+                const Text("AuraX Family",
+                    style:
+                        TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
+                const Text("Connect & Protect",
+                    style: TextStyle(color: Colors.grey)),
+
+                const SizedBox(height: 50),
+
+                // 🔴 ADMIN CARD
+                _buildCard(
+                  title: "Start New Family",
+                  subtitle: "For Admins (Secure with Google)",
+                  icon: Icons.add_moderator,
+                  color: Colors.blue.shade50,
+                  iconColor: Colors.blue,
+                  onTap: _startNewFamily,
+                ),
+
+                const SizedBox(height: 20),
+                const Text("OR",
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold, color: Colors.grey)),
+                const SizedBox(height: 20),
+
+                // 🟢 MEMBER CARD (DIRECT CODE INPUT)
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.green.shade50,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: Colors.green.withOpacity(0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text("Join with Code",
                           style: TextStyle(
                               fontWeight: FontWeight.bold, fontSize: 16)),
-                    ]),
-                    const SizedBox(height: 15),
-                    TextField(
-                      controller: _codeController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        hintText: "Family Code (Ex: 123456)",
-                        filled: true,
-                        fillColor: Colors.white,
-                        border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(12),
-                            borderSide: BorderSide.none),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 15, vertical: 15),
-                        suffixIcon: IconButton(
-                          icon: _isLoading
-                              ? const SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2))
-                              : const Icon(Icons.arrow_forward_rounded,
-                                  color: Colors.green),
-                          onPressed: _isLoading ? null : _connectToFamily,
+                      const Text("For Members (Direct Login)",
+                          style: TextStyle(fontSize: 12, color: Colors.grey)),
+                      const SizedBox(height: 15),
+                      TextField(
+                        controller: _codeController,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(
+                            fontWeight: FontWeight.bold, letterSpacing: 2),
+                        decoration: InputDecoration(
+                          hintText: "Enter Code",
+                          filled: true,
+                          fillColor: Colors.white,
+                          border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide.none),
+                          suffixIcon: IconButton(
+                            icon: _isLoading
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                        strokeWidth: 2))
+                                : const Icon(Icons.arrow_forward_rounded,
+                                    color: Colors.green),
+                            onPressed: _isLoading ? null : _joinWithCode,
+                          ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-
-              const Spacer(),
-              const Text("Designed for low-end devices with ❤️",
-                  style: TextStyle(fontSize: 10, color: Colors.grey)),
-              const SizedBox(height: 10),
-            ],
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildOptionCard(
+  Widget _buildCard(
       {required String title,
       required String subtitle,
       required IconData icon,
       required Color color,
       required Color iconColor,
-      required VoidCallback onTap,
-      required bool isLoading,
-      bool isGoogle = false}) {
+      required VoidCallback onTap}) {
     return GestureDetector(
-      onTap: isLoading ? null : onTap,
+      onTap: _isLoading ? null : onTap,
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: iconColor.withOpacity(0.3)),
-        ),
+            color: color,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: iconColor.withOpacity(0.3))),
         child: Row(
           children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration:
-                  BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              child: isLoading && isGoogle
-                  ? SizedBox(
-                      width: 24,
-                      height: 24,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2, color: iconColor))
-                  : Icon(icon, color: iconColor, size: 28),
-            ),
+            CircleAvatar(
+                backgroundColor: Colors.white,
+                child: Icon(icon, color: iconColor)),
             const SizedBox(width: 15),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                   Text(title,
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: AppColors.textDark)),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 16)),
                   Text(subtitle,
-                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                ],
-              ),
-            ),
+                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
+                ])),
             const Icon(Icons.chevron_right, color: Colors.grey),
           ],
         ),

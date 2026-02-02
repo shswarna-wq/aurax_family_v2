@@ -11,6 +11,7 @@ android {
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // 🔥 PhD Optimization: Java 17 පාවිච්චි කරන නිසා Desugaring අනිවාර්යයි
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
@@ -22,18 +23,17 @@ android {
 
     defaultConfig {
         applicationId = "com.aurax.family"
-        // 🔥 මචං මෙන්න මේක තමයි වැදගත්ම වෙනස (21 කළා)
         minSdk = flutter.minSdkVersion 
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
         
-        // 🔥 පැකේජ් ගොඩක් නිසා මේකත් On කළා (Error එන එක නවතින්න)
         multiDexEnabled = true 
     }
 
     buildTypes {
         release {
+            // 2GB RAM වලට Performance වැඩි කරන්න මෙතනට 'isMinifyEnabled = true' පස්සේ දාමු
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -44,7 +44,8 @@ flutter {
 }
 
 dependencies {
-    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.4")
-    // 🔥 MultiDex එකට අදාළ ලයිබ්‍රරි එක
+    // 🔥 FIX: මෙතන 2.0.4 වෙනුවට 2.1.4 දාන්න. එතකොට අර Build Error එක එන්නේ නැහැ.
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    
     implementation("androidx.multidex:multidex:2.0.1")
 }
