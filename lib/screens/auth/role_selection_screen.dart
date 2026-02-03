@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:google_sign_in/google_sign_in.dart'; // For optional linking
+import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/app_colors.dart';
 import '../dashboard/main_navigation.dart';
 
@@ -21,9 +21,11 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   final _nicknameController = TextEditingController();
   String? _selectedRole;
   bool _isLoading = false;
-  bool _isGoogleLinked = false; // To track backup status
+  bool _isGoogleLinked = false;
 
-  // Icons
+  // ✅ Fix: Dedicated instance for Linking (මෙන්න මේකයි අලුත් වෙනස)
+  final GoogleSignIn _googleSignIn = GoogleSignIn(scopes: ['email']);
+
   final List<Map<String, dynamic>> _roles = [
     {'label': 'Mother', 'val': 'Mother', 'icon': Icons.face_3},
     {'label': 'Father', 'val': 'Father', 'icon': Icons.security},
@@ -37,7 +39,6 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   @override
   void initState() {
     super.initState();
-    // Check if user is already linked to Google (For UI update)
     final user = FirebaseAuth.instance.currentUser;
     if (user != null && !user.isAnonymous) {
       _isGoogleLinked = true;
@@ -48,10 +49,14 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
   Future<void> _linkGoogleAccount() async {
     try {
       setState(() => _isLoading = true);
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+
+      // ✅ Fix: Use the instance method (.signIn() on _googleSignIn)
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
+
       if (googleUser != null) {
         final GoogleSignInAuthentication googleAuth =
             await googleUser.authentication;
+
         final AuthCredential credential = GoogleAuthProvider.credential(
           accessToken: googleAuth.accessToken,
           idToken: googleAuth.idToken,
@@ -67,6 +72,9 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text("Backup Enabled! Account Linked."),
             backgroundColor: Colors.green));
+      } else {
+        // User cancelled the sign-in
+        setState(() => _isLoading = false);
       }
     } catch (e) {
       setState(() => _isLoading = false);
@@ -100,8 +108,8 @@ class _RoleSelectionScreenState extends State<RoleSelectionScreen> {
           'fullName': _realNameController.text.trim(),
           'nickname': _nicknameController.text.trim(),
           'familyCode': finalCode,
-          'photoUrl': user.photoURL, // Null if anonymous, that's fine
-          'isAnonymous': user.isAnonymous, // Admin can see who has backup
+          'photoUrl': user.photoURL,
+          'isAnonymous': user.isAnonymous,
           'batteryLevel': 100,
           'steps': 0,
           'isLocationShared': true,

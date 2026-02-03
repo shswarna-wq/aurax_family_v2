@@ -10,69 +10,54 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # 🔥 1. Backend & Identity
-  firebase_core: ^2.24.2
-  firebase_auth: ^4.16.0
-  cloud_firestore: ^4.14.0
-  firebase_storage: ^11.6.0
-  firebase_messaging: ^14.7.10
-  google_sign_in: ^6.2.1
+  # 🔥 Backend & Identity
+  firebase_core: ^4.4.0
+  firebase_auth: ^6.1.4
+  cloud_firestore: ^6.1.2
+  firebase_storage: ^13.0.6
+  firebase_messaging: ^16.1.1
+  
+  # 👇 මෙන්න මේ වෙනස තමයි වැදගත්ම! (Caret '^' ලකුණ නෑ)
+  google_sign_in: 6.2.1  
 
-  # 🔥 2. Monetization (Ads)
-  google_mobile_ads: ^5.1.0
-
-  # 🔥 3. State Management
+  # 🔥 Ads & State
+  google_mobile_ads: ^7.0.0
   provider: ^6.1.1
 
-  # 🔥 4. UI & Fast Rendering
-  google_fonts: ^6.1.0
-  animate_do: ^3.3.2
-  intl: ^0.19.0
+  # 🔥 UI & Rendering
+  google_fonts: ^8.0.0
+  animate_do: ^4.2.0
+  intl: ^0.20.2
   cached_network_image: ^3.3.1
 
-  # 🔥 5. Sensors & Hardware
-  geolocator: ^10.1.0
-  geocoding: ^2.1.1           
-  permission_handler: ^11.1.0
-  battery_plus: ^5.0.0      
-  sensors_plus: ^4.0.0      
-  vibration: ^2.0.1
+  # 🔥 Sensors & Hardware
+  geolocator: ^14.0.2
+  geocoding: ^4.0.0           
+  permission_handler: ^12.0.1
+  battery_plus: ^7.0.0      
+  sensors_plus: ^7.0.0      
+  vibration: ^3.1.5
   pedometer: ^4.0.2
-  device_info_plus: ^9.1.1
+  device_info_plus: ^12.3.0
 
-  # 🔥 6. Background Services
+  # 🔥 Services & Utilities
   flutter_background_service: ^5.0.0
-  flutter_local_notifications: ^17.2.3 
-
-  # 🔥 7. Media & Storage
+  flutter_local_notifications: ^20.0.0 
   image_picker: ^1.0.7
-  file_picker: ^8.0.0       
+  file_picker: ^10.3.10       
   uuid: ^4.3.3
   path_provider: ^2.1.2
-  audioplayers: ^5.2.1      
-
-  # 🔥 8. Communication & Networking
+  audioplayers: ^6.5.1      
   url_launcher: ^6.2.0
   http: ^1.2.0
-  
-  # 🔥 9. Maps & Navigation
   google_maps_flutter: ^2.5.3 
-  
-  # 🔥 10. Utilities
   shared_preferences: ^2.2.2
   timeago: ^3.6.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.0
+  flutter_lints: ^6.0.0
 
-# 🛠️ CRITICAL FIX SECTION
-dependency_overrides:
-  google_sign_in: ^6.2.1
-  google_sign_in_android: ^6.2.1
-  google_mobile_ads: ^5.1.0
-
-# 🎨 ICON & ASSETS FIX (මෙන්න මේකයි උඹේ අඩුව)
 flutter:
   uses-material-design: true

@@ -6,8 +6,9 @@ plugins {
 }
 
 android {
-    namespace = "com.aurax.family" // 🔥 කලින් තිබ්බ නම (Family කෑල්ල අයින් කළා)
-    compileSdk = 35 
+    // 🔥 Namespace එක සහ Application ID එක සමාන විය යුතුයි
+    namespace = "com.aurax.family"
+    compileSdk = 36 
 
     ndkVersion = flutter.ndkVersion
 
@@ -22,8 +23,12 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.aurax.family" // 🔥 මෙතනත් පරණ නමම දැම්මා
-        minSdk = flutter.minSdkVersion // flutter.minSdkVersion වෙනුවට කෙලින්ම 23 දැම්මා (Safety)
+        applicationId = "com.aurax.family"
+        
+        // 🔥 minSdk එක කෙලින්ම 23 දෙන්න. flutter.minSdkVersion සමහර වෙලාවට 21 ගන්නවා, 
+        // ඒක අලුත් Google Sign-in ප්ලගින් එක්ක ගැටළු ඇති කරනවා.
+        minSdk = flutter.minSdkVersion 
+        
         targetSdk = 35 
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -32,22 +37,25 @@ android {
     }
 
     buildTypes {
-        release {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("debug")
+            
+            // ✅ Kotlin DSL (.kts) වලදී 'is' අනිවාර්යයි
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
+        getByName("debug") {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
 
-    // ============================================================
-    // 🔥 PhD LEVEL FIX: FORCE OLDER STABLE LIBRARIES
-    // මේ කොටස අනිවාර්යයෙන්ම තියෙන්න ඕනේ SDK 36 ලෙඩේ නොවෙන්න.
-    // ============================================================
+    // 🔥 Dependency Conflicts විසඳීමට ඇති හොඳම ක්‍රමය
     configurations.all {
         resolutionStrategy {
             force("androidx.browser:browser:1.8.0")
-            force("androidx.activity:activity:1.9.3")
-            force("androidx.activity:activity-ktx:1.9.3")
             force("androidx.core:core:1.13.1")
             force("androidx.core:core-ktx:1.13.1")
+            force("androidx.activity:activity-ktx:1.9.3")
         }
     }
 }
@@ -57,6 +65,7 @@ flutter {
 }
 
 dependencies {
+    // 64k limit එක පනින එක වැලැක්වීමට සහ පරණ Android සපෝර්ට් කිරීමට
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     implementation("androidx.multidex:multidex:2.0.1")
 }

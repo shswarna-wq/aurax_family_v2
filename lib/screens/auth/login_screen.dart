@@ -3,7 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import '../../core/app_colors.dart';
-import 'role_selection_screen.dart'; // Next Screen
+import 'role_selection_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -16,11 +16,14 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _codeController = TextEditingController();
   bool _isLoading = false;
 
-  // 🔴 1. ADMIN LOGIN (Starts with Google - Secure Backup)
+  // ✅ Fix: Create a single instance with scope (Solves the constructor error)
+  final GoogleSignIn _googleSignIn = GoogleSignIn(scopes: ['email']);
+
+  // 🔴 1. ADMIN LOGIN (Starts with Google)
   Future<void> _startNewFamily() async {
     setState(() => _isLoading = true);
     try {
-      final GoogleSignInAccount? googleUser = await GoogleSignIn().signIn();
+      final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
       if (googleUser == null) {
         setState(() => _isLoading = false);
         return;
@@ -28,24 +31,20 @@ class _LoginScreenState extends State<LoginScreen> {
 
       final GoogleSignInAuthentication googleAuth =
           await googleUser.authentication;
+
       final AuthCredential credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
-      // Sign in to Firebase
       UserCredential userCred =
           await FirebaseAuth.instance.signInWithCredential(credential);
 
-      if (userCred.user != null) {
-        if (mounted) {
-          // Admin Mode = Create
-          Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                  builder: (_) =>
-                      const RoleSelectionScreen(isJoinMode: false)));
-        }
+      if (userCred.user != null && mounted) {
+        Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const RoleSelectionScreen(isJoinMode: false)));
       }
     } catch (e) {
       _showError("Login Error: $e");
@@ -54,22 +53,17 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  // 🟢 2. MEMBER LOGIN (Code Only - Anonymous / Direct Entry)
+  // 🟢 2. MEMBER LOGIN (Family Code Entry)
   Future<void> _joinWithCode() async {
     String inputCode = _codeController.text.trim();
-    if (inputCode.length < 6) {
+    if (inputCode.length < 6)
       return _showError("Please enter a valid 6-digit code.");
-    }
-
     setState(() => _isLoading = true);
-
     try {
-      // Step A: කෝඩ් එක ඇත්තටම තියෙනවද කියලා බලනවා (Security Check)
       final querySnapshot = await FirebaseFirestore.instance
           .collection('users')
           .where('familyCode', isEqualTo: inputCode)
-          .where('role',
-              isEqualTo: 'admin') // Admin කෙනෙක් ඉන්නවද මේ කෝඩ් එකෙන්?
+          .where('role', isEqualTo: 'admin')
           .limit(1)
           .get();
 
@@ -78,18 +72,13 @@ class _LoginScreenState extends State<LoginScreen> {
         return _showError("Invalid Family Code! No family found.");
       }
 
-      // Step B: කෝඩ් එක හරි නම්, Anonymous Login (Google ඕන නෑ)
       UserCredential userCred = await FirebaseAuth.instance.signInAnonymously();
-
-      if (userCred.user != null) {
-        if (mounted) {
-          // Member Mode = Join (Pass the verified code)
-          Navigator.pushReplacement(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => RoleSelectionScreen(
-                      isJoinMode: true, familyCode: inputCode)));
-        }
+      if (userCred.user != null && mounted) {
+        Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+                builder: (_) => RoleSelectionScreen(
+                    isJoinMode: true, familyCode: inputCode)));
       }
     } catch (e) {
       _showError("Join Error: $e");
@@ -113,7 +102,6 @@ class _LoginScreenState extends State<LoginScreen> {
             padding: const EdgeInsets.all(24),
             child: Column(
               children: [
-                // Header UI
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -128,10 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         TextStyle(fontSize: 28, fontWeight: FontWeight.bold)),
                 const Text("Connect & Protect",
                     style: TextStyle(color: Colors.grey)),
-
                 const SizedBox(height: 50),
-
-                // 🔴 ADMIN CARD
                 _buildCard(
                   title: "Start New Family",
                   subtitle: "For Admins (Secure with Google)",
@@ -140,14 +125,11 @@ class _LoginScreenState extends State<LoginScreen> {
                   iconColor: Colors.blue,
                   onTap: _startNewFamily,
                 ),
-
                 const SizedBox(height: 20),
                 const Text("OR",
                     style: TextStyle(
                         fontWeight: FontWeight.bold, color: Colors.grey)),
                 const SizedBox(height: 20),
-
-                // 🟢 MEMBER CARD (DIRECT CODE INPUT)
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -215,25 +197,23 @@ class _LoginScreenState extends State<LoginScreen> {
             color: color,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: iconColor.withOpacity(0.3))),
-        child: Row(
-          children: [
-            CircleAvatar(
-                backgroundColor: Colors.white,
-                child: Icon(icon, color: iconColor)),
-            const SizedBox(width: 15),
-            Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Text(title,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16)),
-                  Text(subtitle,
-                      style: const TextStyle(fontSize: 11, color: Colors.grey)),
-                ])),
-            const Icon(Icons.chevron_right, color: Colors.grey),
-          ],
-        ),
+        child: Row(children: [
+          CircleAvatar(
+              backgroundColor: Colors.white,
+              child: Icon(icon, color: iconColor)),
+          const SizedBox(width: 15),
+          Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold, fontSize: 16)),
+                Text(subtitle,
+                    style: const TextStyle(fontSize: 11, color: Colors.grey)),
+              ])),
+          const Icon(Icons.chevron_right, color: Colors.grey),
+        ]),
       ),
     );
   }
