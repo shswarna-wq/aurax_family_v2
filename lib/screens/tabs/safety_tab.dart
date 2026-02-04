@@ -1,15 +1,16 @@
 import 'dart:async';
-import 'dart:convert'; // For Currency API
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:http/http.dart' as http; // For Live Currency
+import 'package:http/http.dart' as http;
 import '../../core/app_colors.dart';
+import '../features/aura_ai_sheet.dart'; // 🔥 Import AI
+import '../features/safety_tips_screen.dart'; // 🔥 Import Safety Tips
 
 class SafetyTab extends StatefulWidget {
   const SafetyTab({super.key});
@@ -23,14 +24,18 @@ class _SafetyTabState extends State<SafetyTab>
   late AnimationController _pulseController;
   final User? currentUser = FirebaseAuth.instance.currentUser;
 
-  // 🔥 LIVE DATA VARIABLES
-  String _timeString = "00:00";
-  String _dateString = "";
-  String _locationString = "Locating...";
-  String _weatherString = "Sunny ☀️";
-  Timer? _timer;
+  // 🔥 LIVE DATA
+  String _timeString = "--:--";
+  String _dateString = "Loading...";
+  String _locationString = "Locating..."; // Default Status
 
-  // 🔔 ALARM SYSTEM
+  // 🌤️ WEATHER DATA
+  String _currentTemp = "--";
+  int _weatherCode = 0;
+  Map<String, dynamic>? _fullWeatherData;
+  bool _weatherLoading = true;
+
+  Timer? _timer;
   final AudioPlayer _audioPlayer = AudioPlayer();
   bool _isRinging = false;
   StreamSubscription? _alarmSubscription;
@@ -39,9 +44,11 @@ class _SafetyTabState extends State<SafetyTab>
   void initState() {
     super.initState();
     _updateTime();
-    _timer =
-        Timer.periodic(const Duration(seconds: 1), (Timer t) => _updateTime());
-    _determinePosition();
+    _timer = Timer.periodic(const Duration(seconds: 1), (t) => _updateTime());
+
+    // 🔥 MASTER STARTUP
+    _initSystem();
+    _listenForAlarms();
 
     _pulseController = AnimationController(
       vsync: this,
@@ -49,9 +56,6 @@ class _SafetyTabState extends State<SafetyTab>
       lowerBound: 0.9,
       upperBound: 1.1,
     )..repeat(reverse: true);
-
-    // 🔥 REAL-TIME ALARM LISTENER (PHD LEVEL)
-    _listenForAlarms();
   }
 
   @override
@@ -65,79 +69,132 @@ class _SafetyTabState extends State<SafetyTab>
 
   void _updateTime() {
     final DateTime now = DateTime.now();
-    setState(() {
-      _timeString = DateFormat('hh:mm:ss a').format(now);
-      _dateString = DateFormat('EEEE, d MMMM').format(now);
-    });
-  }
-
-  // 🌍 LOCATION FIX
-  Future<void> _determinePosition() async {
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        setState(() => _locationString = "GPS Off");
-        return;
-      }
-
-      LocationPermission permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-        if (permission == LocationPermission.denied) {
-          setState(() => _locationString = "No Permission");
-          return;
-        }
-      }
-
-      Position position = await Geolocator.getCurrentPosition(
-          desiredAccuracy: LocationAccuracy.high);
-      List<Placemark> placemarks =
-          await placemarkFromCoordinates(position.latitude, position.longitude);
-
-      if (placemarks.isNotEmpty) {
-        Placemark place = placemarks[0];
-        setState(() => _locationString = "${place.locality}, ${place.country}");
-      }
-    } catch (e) {
-      setState(() => _locationString = "Unknown Location");
+    if (mounted) {
+      setState(() {
+        _timeString = DateFormat('hh:mm a').format(now);
+        _dateString = DateFormat('EEEE, d MMMM').format(now);
+      });
     }
   }
 
   // ==========================================
-  // 🔥 SMART ALARM SYSTEM (PHD LEVEL)
+  // 🌍 PHD LEVEL LOCATION ENGINE (Smart Fallback)
   // ==========================================
+  Future<void> _initSystem() async {
+    if (mounted) setState(() => _locationString = "Getting GPS...");
+
+    // 1. Get Coordinates (Robust Method)
+    Position? position = await _determinePosition();
+
+    if (position != null) {
+      // 2. Decode City Name
+      await _getCityName(position);
+
+      // 3. Fetch Weather (Using confirmed location)
+      await _fetchWeather(position);
+    } else {
+      if (mounted) setState(() => _locationString = "Location Failed");
+    }
+  }
+
+  Future<Position?> _determinePosition() async {
+    bool serviceEnabled;
+    LocationPermission permission;
+
+    // Check if GPS is on
+    serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) {
+      if (mounted) setState(() => _locationString = "GPS is OFF");
+      return null;
+    }
+
+    // Check Permissions
+    permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.denied) {
+      permission = await Geolocator.requestPermission();
+      if (permission == LocationPermission.denied) {
+        if (mounted) setState(() => _locationString = "No Permission");
+        return null;
+      }
+    }
+
+    if (permission == LocationPermission.deniedForever) {
+      if (mounted) setState(() => _locationString = "Perm Denied");
+      return null;
+    }
+
+    // 🔥 SMART LOCATION FETCHING
+    try {
+      // Step A: Try High Accuracy (Timeout: 5 seconds)
+      return await Geolocator.getCurrentPosition(
+          desiredAccuracy: LocationAccuracy.high,
+          timeLimit: const Duration(seconds: 5));
+    } catch (e) {
+      // Step B: If Timeout/Error, Try Last Known Position (Instant)
+      print("High Accuracy Failed, Trying Last Known...");
+      return await Geolocator.getLastKnownPosition();
+    }
+  }
+
+  Future<void> _getCityName(Position pos) async {
+    try {
+      List<Placemark> placemarks =
+          await placemarkFromCoordinates(pos.latitude, pos.longitude);
+      if (placemarks.isNotEmpty) {
+        Placemark place = placemarks[0];
+        String city =
+            place.locality ?? place.subAdministrativeArea ?? "Unknown City";
+        String country = place.country ?? "";
+        if (mounted) setState(() => _locationString = "$city, $country");
+      }
+    } catch (e) {
+      // If Geocoding fails (No Internet), show Lat/Lng
+      if (mounted)
+        setState(() => _locationString =
+            "${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)}");
+    }
+  }
+
+  Future<void> _fetchWeather(Position pos) async {
+    try {
+      final url = Uri.parse(
+          'https://api.open-meteo.com/v1/forecast?latitude=${pos.latitude}&longitude=${pos.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto');
+
+      final response = await http.get(url);
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        if (mounted) {
+          setState(() {
+            _currentTemp = "${data['current']['temperature_2m'].round()}°C";
+            _weatherCode = data['current']['weather_code'];
+            _fullWeatherData = data;
+            _weatherLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      print("Weather Error: $e");
+      if (mounted) setState(() => _weatherLoading = false);
+    }
+  }
+
+  // 🔔 ALARM & SOS LOGIC (Kept Same)
   void _listenForAlarms() {
     if (currentUser == null) return;
-
-    // Listen to alarms where I am involved (Sender or Target)
     _alarmSubscription = FirebaseFirestore.instance
         .collection('smart_alarms')
-        .where('status',
-            whereIn: ['SCHEDULED', 'RINGING']) // Listen to active alarms
+        .where('status', whereIn: ['SCHEDULED', 'RINGING'])
         .snapshots()
         .listen((snapshot) {
           for (var doc in snapshot.docs) {
             DateTime triggerTime = (doc['triggerTime'] as Timestamp).toDate();
-            DateTime now = DateTime.now();
-            String targetUid = doc['targetUid'];
-            String senderUid = doc['senderUid'];
-            String status = doc['status'];
-
-            // 1. Check if it's time to RING (Time passed AND not completed)
-            if (now.isAfter(triggerTime) || status == 'RINGING') {
-              // CASE A: I am the TARGET (Malli) -> RING LOUD!
-              if (targetUid == currentUser!.uid) {
-                if (!_isRinging) {
-                  _startRinging(doc, isSender: false);
-                }
-              }
-
-              // CASE B: I am the SENDER (Ayya) -> SHOW NOTIFICATION
-              else if (senderUid == currentUser!.uid) {
-                if (!_isRinging) {
-                  _startRinging(doc, isSender: true);
-                }
-              }
+            if (DateTime.now().isAfter(triggerTime) ||
+                doc['status'] == 'RINGING') {
+              if (doc['targetUid'] == currentUser!.uid && !_isRinging)
+                _startRinging(doc, isSender: false);
+              else if (doc['senderUid'] == currentUser!.uid && !_isRinging)
+                _startRinging(doc, isSender: true);
             }
           }
         });
@@ -145,97 +202,51 @@ class _SafetyTabState extends State<SafetyTab>
 
   void _startRinging(DocumentSnapshot doc, {required bool isSender}) async {
     setState(() => _isRinging = true);
-
-    // Update Status to RINGING if I am the target (so others know)
-    if (!isSender && doc['status'] == 'SCHEDULED') {
+    if (!isSender) {
       FirebaseFirestore.instance
           .collection('smart_alarms')
           .doc(doc.id)
           .update({'status': 'RINGING'});
-    }
-
-    // Play Sound (Target only hears sound, Sender just gets visual)
-    if (!isSender) {
-      // Using a reliable online alarm sound
       await _audioPlayer.play(UrlSource(
           'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3'));
-      _audioPlayer.setReleaseMode(ReleaseMode.loop); // Loop sound
+      _audioPlayer.setReleaseMode(ReleaseMode.loop);
     }
+    if (mounted) _showAlert(doc, isSender);
+  }
 
-    // Show Full Screen Alert
-    if (mounted) {
-      showDialog(
+  void _showAlert(DocumentSnapshot doc, bool isSender) {
+    showDialog(
         context: context,
         barrierDismissible: false,
         builder: (ctx) => PopScope(
-          canPop: false, // Cannot close with back button
-          child: AlertDialog(
-            backgroundColor:
-                isSender ? Colors.orange.shade800 : Colors.red.shade900,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(isSender ? Icons.notifications_active : Icons.alarm_on,
-                    size: 60, color: Colors.white),
-                const SizedBox(height: 20),
-                Text(
-                  isSender ? "WAKING UP ${doc['targetName']}!" : "WAKE UP!",
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 24,
-                      fontWeight: FontWeight.bold),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  isSender
-                      ? "Their phone is ringing now..."
-                      : "${doc['senderName']} is calling you!",
-                  style: const TextStyle(color: Colors.white70, fontSize: 16),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 30),
-                SizedBox(
-                  width: double.infinity,
-                  height: 55,
-                  child: ElevatedButton(
-                    onPressed: () {
-                      _stopRinging(doc.id);
-                      Navigator.pop(ctx);
-                    },
-                    style:
-                        ElevatedButton.styleFrom(backgroundColor: Colors.white),
-                    child: Text(
-                      isSender ? "OK, I'LL CHECK" : "I'M AWAKE (STOP)",
-                      style: TextStyle(
-                          color: isSender ? Colors.orange : Colors.red,
-                          fontWeight: FontWeight.bold),
-                    ),
-                  ),
-                )
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+              canPop: false,
+              child: AlertDialog(
+                backgroundColor:
+                    isSender ? Colors.orange.shade800 : Colors.red.shade900,
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.alarm_on, size: 60, color: Colors.white),
+                  Text(isSender ? "WAKING UP!" : "WAKE UP!",
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 20),
+                  ElevatedButton(
+                      onPressed: () {
+                        _audioPlayer.stop();
+                        setState(() => _isRinging = false);
+                        FirebaseFirestore.instance
+                            .collection('smart_alarms')
+                            .doc(doc.id)
+                            .update({'status': 'COMPLETED'});
+                        Navigator.pop(ctx);
+                      },
+                      child: const Text("STOP"))
+                ]),
+              ),
+            ));
   }
 
-  void _stopRinging(String docId) {
-    _audioPlayer.stop();
-    setState(() => _isRinging = false);
-    // Mark as completed
-    FirebaseFirestore.instance
-        .collection('smart_alarms')
-        .doc(docId)
-        .update({'status': 'COMPLETED'});
-  }
-
-  // ==========================================
-  // 🔥 SOS LOGIC
-  // ==========================================
   Future<void> _triggerSOS(String familyCode, String myName) async {
     await FirebaseFirestore.instance.collection('alerts').add({
       'familyCode': familyCode,
@@ -244,11 +255,10 @@ class _SafetyTabState extends State<SafetyTab>
       'type': 'SOS',
       'status': 'ACTIVE',
       'timestamp': FieldValue.serverTimestamp(),
-      'responderName': '',
     });
     if (mounted)
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text("🆘 Alert Sent!"), backgroundColor: Colors.red));
+          content: Text("🚨 SOS SENT!"), backgroundColor: Colors.red));
   }
 
   @override
@@ -261,7 +271,6 @@ class _SafetyTabState extends State<SafetyTab>
       builder: (context, userSnap) {
         if (!userSnap.hasData)
           return const Center(child: CircularProgressIndicator());
-
         var userData = userSnap.data!.data() as Map<String, dynamic>;
         String role = userData['familyRole'] ?? 'Member';
         String familyCode = userData['familyCode'] ?? '';
@@ -271,6 +280,12 @@ class _SafetyTabState extends State<SafetyTab>
 
         return Scaffold(
           backgroundColor: const Color(0xFFF5F7FA),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => _openAuraAI(context), // 🔥 LINKED TO AI SHEET
+            backgroundColor: AppColors.primary,
+            icon: const Icon(Icons.auto_awesome, color: Colors.white),
+            label: const Text("Aura AI", style: TextStyle(color: Colors.white)),
+          ),
           body: Stack(
             children: [
               SafeArea(
@@ -279,24 +294,28 @@ class _SafetyTabState extends State<SafetyTab>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 1. LIVE DASHBOARD (BIGGER TIME)
+                      // 1. LIVE DASHBOARD (Time, Location, Weather)
                       _buildLiveDashboard(),
                       const SizedBox(height: 25),
 
-                      // 2. SOS / MONITOR
+                      // 2. SOS / MONITOR (Preserved)
                       if (isElder)
                         _buildSOSPanel(familyCode, myName)
                       else
                         _buildGuardianMonitor(),
-
                       const SizedBox(height: 25),
 
-                      // 3. UTILITIES
+                      // 3. AD SPACE
+                      _buildAdSpace(),
+                      const SizedBox(height: 25),
+
+                      // 4. UTILITIES
                       const Text("Smart Tools",
                           style: TextStyle(
                               fontSize: 18, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 15),
                       _buildUtilityGrid(familyCode, myName),
+                      const SizedBox(height: 80),
                     ],
                   ),
                 ),
@@ -308,67 +327,86 @@ class _SafetyTabState extends State<SafetyTab>
     );
   }
 
-  // ==========================================
-  // 🎨 WIDGETS
-  // ==========================================
-
+  // WIDGETS
   Widget _buildLiveDashboard() {
+    IconData wIcon = _getWeatherIcon(_weatherCode);
     return GestureDetector(
-      onTap: _showWeatherForecast,
+      onTap: _showDetailedWeather,
       child: Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(25),
-          boxShadow: [
-            BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)
-          ],
-        ),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(25),
+            boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)]),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // 🔥 BIGGER TIME & DATE
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                   Text(_timeString,
                       style: const TextStyle(
-                          fontSize: 34,
+                          fontSize: 32,
                           fontWeight: FontWeight.w900,
                           color: AppColors.primary)),
                   Text(_dateString,
-                      style: const TextStyle(
-                          fontSize: 16,
-                          color: Colors.grey,
-                          fontWeight: FontWeight.w500)),
-                ],
-              ),
-            ),
+                      style: const TextStyle(fontSize: 14, color: Colors.grey)),
+                ])),
             Container(height: 50, width: 1, color: Colors.grey.shade300),
             const SizedBox(width: 15),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Row(children: [
-                  const Icon(Icons.cloud, color: Colors.blueAccent, size: 28),
-                  const SizedBox(width: 5),
-                  Text(_weatherString,
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold)),
-                ]),
-                const SizedBox(height: 5),
-                Row(children: [
-                  const Icon(Icons.location_on, size: 14, color: Colors.grey),
-                  const SizedBox(width: 4),
-                  Text(_locationString,
-                      style: const TextStyle(fontSize: 12, color: Colors.grey)),
-                ]),
-              ],
-            )
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Row(children: [
+                Icon(wIcon, color: Colors.amber, size: 28),
+                const SizedBox(width: 5),
+                Text(_currentTemp,
+                    style: const TextStyle(
+                        fontSize: 20, fontWeight: FontWeight.bold))
+              ]),
+              const SizedBox(height: 5),
+              Row(children: [
+                const Icon(Icons.location_on, size: 14, color: Colors.grey),
+                const SizedBox(width: 4),
+                // Address + Refresh Button
+                SizedBox(
+                    width: 80,
+                    child: Text(_locationString,
+                        overflow: TextOverflow.ellipsis,
+                        style:
+                            const TextStyle(fontSize: 12, color: Colors.grey))),
+                GestureDetector(
+                    onTap: _initSystem,
+                    child: const Icon(Icons.refresh,
+                        size: 16, color: Colors.blueAccent))
+              ])
+            ])
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildAdSpace() {
+    return Container(
+      height: 90,
+      width: double.infinity,
+      decoration: BoxDecoration(
+          color: Colors.grey.shade50,
+          borderRadius: BorderRadius.circular(15),
+          border: Border.all(color: Colors.grey.shade300)),
+      child: Stack(children: [
+        const Center(
+            child: Text("Google Ad Space",
+                style: TextStyle(
+                    color: Colors.grey, fontWeight: FontWeight.bold))),
+        Positioned(
+            top: 5,
+            right: 5,
+            child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                color: Colors.grey.shade200,
+                child: const Text("AD", style: TextStyle(fontSize: 8))))
+      ]),
     );
   }
 
@@ -427,22 +465,24 @@ class _SafetyTabState extends State<SafetyTab>
 
   Widget _buildUtilityGrid(String familyCode, String myName) {
     return GridView.count(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      crossAxisCount: 2,
-      crossAxisSpacing: 15,
-      mainAxisSpacing: 15,
-      childAspectRatio: 1.5,
-      children: [
-        _toolBtn(Icons.alarm_add, "Smart Alarm", Colors.redAccent,
-            () => _openSmartAlarmScheduler(familyCode, myName)),
-        _toolBtn(Icons.currency_exchange, "Currency (Live)", Colors.purple,
-            _openCurrency),
-        _toolBtn(Icons.calculate, "Calculator", Colors.blue, _openCalculator),
-        _toolBtn(
-            Icons.calendar_month, "Calendar", Colors.orange, _openCalendar),
-      ],
-    );
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisCount: 2,
+        crossAxisSpacing: 15,
+        mainAxisSpacing: 15,
+        childAspectRatio: 1.5,
+        children: [
+          _toolBtn(Icons.alarm_add, "Smart Alarm", Colors.redAccent,
+              () => _openSmartAlarmScheduler(familyCode, myName)),
+          _toolBtn(Icons.calculate, "Calculator", Colors.blue, _openCalculator),
+          _toolBtn(
+              Icons.calendar_month, "Calendar", Colors.orange, _openCalendar),
+          // 🔥 SAFETY TIPS (Replaced Currency)
+          _toolBtn(Icons.shield, "Protocols", Colors.teal, () {
+            Navigator.push(context,
+                MaterialPageRoute(builder: (_) => const SafetyTipsScreen()));
+          }),
+        ]);
   }
 
   Widget _toolBtn(
@@ -467,145 +507,147 @@ class _SafetyTabState extends State<SafetyTab>
             ])));
   }
 
-  // ------------------------------------
-  // ⏰ OPEN ALARM SCHEDULER
-  // ------------------------------------
-  void _openSmartAlarmScheduler(String familyCode, String myName) {
+  // --- Helpers ---
+  void _showDetailedWeather() {
+    if (_fullWeatherData == null) return;
+    var current = _fullWeatherData!['current'];
+    List daily = _fullWeatherData!['daily']['time'];
     showModalBottomSheet(
         context: context,
         isScrollControlled: true,
-        shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
+        backgroundColor: Colors.transparent,
+        builder: (c) => Container(
+              height: 500,
+              padding: const EdgeInsets.all(25),
+              decoration: const BoxDecoration(
+                  color: Colors.white,
+                  borderRadius:
+                      BorderRadius.vertical(top: Radius.circular(30))),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                        child: Container(
+                            width: 50, height: 5, color: Colors.grey.shade300)),
+                    const SizedBox(height: 20),
+                    const Text("Weather Details",
+                        style: TextStyle(
+                            fontSize: 22, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 20),
+                    Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: [
+                          _wDetail(
+                              Icons.water_drop,
+                              "${current['relative_humidity_2m']}%",
+                              "Humidity"),
+                          _wDetail(Icons.air,
+                              "${current['wind_speed_10m']} km/h", "Wind"),
+                          _wDetail(
+                              Icons.thermostat,
+                              "${current['apparent_temperature']}°C",
+                              "Feels Like"),
+                        ]),
+                    const SizedBox(height: 30),
+                    const Text("7-Day Forecast",
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 15),
+                    Expanded(
+                        child: ListView.builder(
+                            itemCount: daily.length,
+                            itemBuilder: (ctx, i) {
+                              DateTime date = DateTime.parse(daily[i]);
+                              return ListTile(
+                                leading: Icon(
+                                    _getWeatherIcon(_fullWeatherData!['daily']
+                                        ['weather_code'][i]),
+                                    color: Colors.blueGrey),
+                                title: Text(DateFormat('EEEE').format(date)),
+                                trailing: Text(
+                                    "${_fullWeatherData!['daily']['temperature_2m_max'][i]}° / ${_fullWeatherData!['daily']['temperature_2m_min'][i]}°",
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.bold)),
+                              );
+                            }))
+                  ]),
+            ));
+  }
+
+  Widget _wDetail(IconData i, String v, String l) => Column(children: [
+        Icon(i, color: AppColors.primary),
+        Text(v, style: const TextStyle(fontWeight: FontWeight.bold)),
+        Text(l, style: const TextStyle(fontSize: 12, color: Colors.grey))
+      ]);
+
+  IconData _getWeatherIcon(int code) {
+    if (code == 0) return Icons.wb_sunny;
+    if (code < 3) return Icons.wb_cloudy;
+    if (code < 80) return Icons.umbrella;
+    return Icons.thunderstorm;
+  }
+
+  void _openAuraAI(BuildContext ctx) {
+    showModalBottomSheet(
+        context: ctx,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (c) => const AuraAISheet());
+  }
+
+  void _openSmartAlarmScheduler(String code, String name) {
+    showModalBottomSheet(
+        context: context,
         builder: (c) => StreamBuilder<QuerySnapshot>(
             stream: FirebaseFirestore.instance
                 .collection('users')
-                .where('familyCode', isEqualTo: familyCode)
+                .where('familyCode', isEqualTo: code)
                 .snapshots(),
             builder: (context, snapshot) {
               if (!snapshot.hasData)
-                return const SizedBox(
-                    height: 200,
-                    child: Center(child: CircularProgressIndicator()));
+                return const Center(child: CircularProgressIndicator());
               var members = snapshot.data!.docs
                   .where((d) => d.id != currentUser!.uid)
                   .toList();
               return Container(
                   padding: const EdgeInsets.all(20),
-                  height: 500,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text("Set Family Alarm ⏰",
-                            style: TextStyle(
-                                fontSize: 22, fontWeight: FontWeight.bold)),
-                        const Text("Select a member to wake up:",
-                            style: TextStyle(color: Colors.grey)),
-                        const SizedBox(height: 20),
-                        Expanded(
-                            child: ListView.builder(
-                                itemCount: members.length,
-                                itemBuilder: (context, index) {
-                                  var m = members[index];
-                                  return Card(
-                                      elevation: 2,
-                                      shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(15)),
-                                      child: ListTile(
-                                          leading: CircleAvatar(
-                                              backgroundColor:
-                                                  Colors.red.shade100,
-                                              child: Text(m['nickname'][0],
-                                                  style: const TextStyle(
-                                                      color: Colors.red))),
-                                          title: Text(m['nickname'],
-                                              style: const TextStyle(
-                                                  fontWeight: FontWeight.bold)),
-                                          subtitle:
-                                              const Text("Tap to schedule"),
-                                          trailing: const Icon(
-                                              Icons.arrow_forward_ios,
-                                              size: 16),
-                                          onTap: () =>
-                                              _pickTimeForAlarm(m, myName)));
-                                }))
-                      ]));
+                  child: Column(children: [
+                    const Text("Wake Someone Up ⏰",
+                        style: TextStyle(
+                            fontSize: 20, fontWeight: FontWeight.bold)),
+                    Expanded(
+                        child: ListView.builder(
+                            itemCount: members.length,
+                            itemBuilder: (ctx, i) => ListTile(
+                                leading: CircleAvatar(
+                                    child: Text(members[i]['nickname'][0])),
+                                title: Text(members[i]['nickname']),
+                                trailing: const Icon(Icons.alarm_add),
+                                onTap: () =>
+                                    _pickTimeForAlarm(members[i], name))))
+                  ]));
             }));
   }
 
   Future<void> _pickTimeForAlarm(DocumentSnapshot target, String myName) async {
     Navigator.pop(context);
-    DateTime now = DateTime.now();
-    final TimeOfDay? pickedTime =
+    TimeOfDay? t =
         await showTimePicker(context: context, initialTime: TimeOfDay.now());
-    if (pickedTime != null) {
-      DateTime scheduledDate = DateTime(
-          now.year, now.month, now.day, pickedTime.hour, pickedTime.minute);
-      if (scheduledDate.isBefore(now))
-        scheduledDate = scheduledDate.add(const Duration(days: 1));
-
+    if (t != null) {
+      DateTime now = DateTime.now();
+      DateTime d = DateTime(now.year, now.month, now.day, t.hour, t.minute);
+      if (d.isBefore(now)) d = d.add(const Duration(days: 1));
       await FirebaseFirestore.instance.collection('smart_alarms').add({
         'targetUid': target.id,
         'targetName': target['nickname'],
         'senderUid': currentUser!.uid,
         'senderName': myName,
-        'triggerTime': Timestamp.fromDate(scheduledDate),
-        'status': 'SCHEDULED',
-        'createdAt': FieldValue.serverTimestamp(),
+        'triggerTime': Timestamp.fromDate(d),
+        'status': 'SCHEDULED'
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(
-              "Alarm set for ${target['nickname']} at ${pickedTime.format(context)}"),
-          backgroundColor: Colors.green));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text("Alarm Set!"), backgroundColor: Colors.green));
     }
-  }
-
-  // ------------------------------------
-  // 🌤️ FORECAST
-  // ------------------------------------
-  void _showWeatherForecast() {
-    showModalBottomSheet(
-        context: context,
-        shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(25))),
-        builder: (c) => Container(
-            padding: const EdgeInsets.all(20),
-            height: 400,
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text("5-Day Forecast",
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 20),
-              Expanded(
-                  child: ListView(children: [
-                _forecastItem(
-                    "Today", "Sunny", "30°C", Icons.wb_sunny, Colors.amber),
-                _forecastItem(
-                    "Tomorrow", "Cloudy", "28°C", Icons.cloud, Colors.grey),
-                _forecastItem(
-                    "Wed", "Rainy", "26°C", Icons.umbrella, Colors.blue),
-                _forecastItem(
-                    "Thu", "Storm", "25°C", Icons.thunderstorm, Colors.indigo),
-                _forecastItem(
-                    "Fri", "Sunny", "31°C", Icons.wb_sunny, Colors.amber)
-              ]))
-            ])));
-  }
-
-  Widget _forecastItem(
-      String day, String cond, String temp, IconData icon, Color color) {
-    return ListTile(
-        leading: Icon(icon, color: color),
-        title: Text(day, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(cond),
-        trailing: Text(temp,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)));
-  }
-
-  void _openCurrency() {
-    showDialog(
-        context: context,
-        builder: (context) => const CurrencyConverterDialog());
   }
 
   void _openCalculator() {
@@ -622,114 +664,14 @@ class _SafetyTabState extends State<SafetyTab>
         builder: (c) => SizedBox(
             height: 400,
             child: CalendarDatePicker(
-              initialDate: DateTime.now(),
-              firstDate: DateTime(2020),
-              lastDate: DateTime(2030),
-              onDateChanged: (d) {},
-            )));
+                initialDate: DateTime.now(),
+                firstDate: DateTime(2020),
+                lastDate: DateTime(2030),
+                onDateChanged: (d) {})));
   }
 }
 
-// 💱 LIVE CURRENCY CONVERTER (GOOGLE RATES)
-class CurrencyConverterDialog extends StatefulWidget {
-  const CurrencyConverterDialog({super.key});
-  @override
-  State<CurrencyConverterDialog> createState() =>
-      _CurrencyConverterDialogState();
-}
-
-class _CurrencyConverterDialogState extends State<CurrencyConverterDialog> {
-  final TextEditingController _controller = TextEditingController();
-  String _from = "USD";
-  String _to = "LKR";
-  String _result = "";
-  bool _loading = false;
-
-  // Supported Currencies
-  final List<String> currencies = [
-    "USD",
-    "LKR",
-    "MVR",
-    "EUR",
-    "GBP",
-    "INR",
-    "AED",
-    "AUD",
-    "CAD",
-    "CNY",
-    "JPY"
-  ];
-
-  Future<void> _convert() async {
-    setState(() => _loading = true);
-    double amount = double.tryParse(_controller.text) ?? 0;
-    try {
-      // 🔥 FREE LIVE API (No Key Needed)
-      final url =
-          Uri.parse('https://api.exchangerate-api.com/v4/latest/$_from');
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-        double rate = (data['rates'][_to] as num).toDouble();
-        double total = amount * rate;
-        setState(() => _result = "${total.toStringAsFixed(2)} $_to");
-      } else {
-        setState(() => _result = "Error fetching rates");
-      }
-    } catch (e) {
-      setState(() => _result = "Offline Mode");
-    } finally {
-      setState(() => _loading = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text("Live Currency Converter"),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(
-            controller: _controller,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(
-                labelText: "Amount", border: OutlineInputBorder())),
-        const SizedBox(height: 10),
-        Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          _d(_from, (v) => setState(() => _from = v!)),
-          const Icon(Icons.arrow_forward),
-          _d(_to, (v) => setState(() => _to = v!))
-        ]),
-        const SizedBox(height: 20),
-        ElevatedButton(
-            onPressed: _loading ? null : _convert,
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
-            child: _loading
-                ? const CircularProgressIndicator(color: Colors.white)
-                : const Text("Convert (Live)",
-                    style: TextStyle(color: Colors.white))),
-        const SizedBox(height: 15),
-        if (_result.isNotEmpty)
-          Text(_result,
-              style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.green))
-      ]),
-    );
-  }
-
-  Widget _d(String v, Function(String?) c) {
-    return DropdownButton<String>(
-        value: v,
-        items: currencies
-            .map((k) => DropdownMenuItem(value: k, child: Text(k)))
-            .toList(),
-        onChanged: c);
-  }
-}
-
-// 🧮 CALCULATOR WIDGET (With Backspace)
+// 🧮 CALCULATOR (Responsive)
 class CalculatorWidget extends StatefulWidget {
   const CalculatorWidget({super.key});
   @override
@@ -737,41 +679,40 @@ class CalculatorWidget extends StatefulWidget {
 }
 
 class _CalculatorWidgetState extends State<CalculatorWidget> {
-  String _output = "0";
-  String _operand = "";
+  String _output = "0", _operand = "";
   double _num1 = 0;
-  void buttonPressed(String btnText) {
-    if (btnText == "C") {
-      _output = "0";
-      _num1 = 0;
-      _operand = "";
-    } else if (btnText == "⌫") {
-      _output =
-          _output.length > 1 ? _output.substring(0, _output.length - 1) : "0";
-    } else if (["+", "-", "*", "/"].contains(btnText)) {
-      _num1 = double.parse(_output);
-      _operand = btnText;
-      _output = "0";
-    } else if (btnText == "=") {
-      double num2 = double.parse(_output);
-      if (_operand == "+") _output = (_num1 + num2).toString();
-      if (_operand == "-") _output = (_num1 - num2).toString();
-      if (_operand == "*") _output = (_num1 * num2).toString();
-      if (_operand == "/") _output = (_num1 / num2).toString();
-      _operand = "";
-    } else {
-      if (_output == "0")
-        _output = btnText;
-      else
-        _output += btnText;
-    }
-    setState(() {});
+  void btn(String t) {
+    setState(() {
+      if (t == "C") {
+        _output = "0";
+        _num1 = 0;
+        _operand = "";
+      } else if (t == "⌫") {
+        _output =
+            _output.length > 1 ? _output.substring(0, _output.length - 1) : "0";
+      } else if (t == "=") {
+        double n2 = double.parse(_output);
+        if (_operand == "+") _output = (_num1 + n2).toStringAsFixed(2);
+        if (_operand == "-") _output = (_num1 - n2).toStringAsFixed(2);
+        if (_operand == "*") _output = (_num1 * n2).toStringAsFixed(2);
+        if (_operand == "/") _output = (_num1 / n2).toStringAsFixed(2);
+        if (_output.endsWith(".00")) _output = _output.replaceAll(".00", "");
+        _operand = "";
+      } else if (["+", "-", "*", "/"].contains(t)) {
+        _num1 = double.parse(_output);
+        _operand = t;
+        _output = "0";
+      } else {
+        _output = _output == "0" ? t : _output + t;
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
+    double h = MediaQuery.of(context).size.height * 0.6;
     return Container(
-        height: 550,
+        height: h,
         padding: const EdgeInsets.all(20),
         decoration: const BoxDecoration(
             color: Colors.white,
@@ -779,10 +720,10 @@ class _CalculatorWidgetState extends State<CalculatorWidget> {
         child: Column(children: [
           Container(
               alignment: Alignment.centerRight,
-              padding: const EdgeInsets.symmetric(vertical: 24),
+              padding: const EdgeInsets.symmetric(vertical: 20),
               child: Text(_output,
                   style: const TextStyle(
-                      fontSize: 40, fontWeight: FontWeight.bold))),
+                      fontSize: 48, fontWeight: FontWeight.bold))),
           const Divider(),
           Expanded(
               child: GridView.builder(
@@ -790,9 +731,10 @@ class _CalculatorWidgetState extends State<CalculatorWidget> {
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 4,
                       crossAxisSpacing: 10,
-                      mainAxisSpacing: 10),
-                  itemBuilder: (context, index) {
-                    final list = [
+                      mainAxisSpacing: 10,
+                      childAspectRatio: 1.3),
+                  itemBuilder: (c, i) {
+                    String t = [
                       "C",
                       "⌫",
                       "%",
@@ -813,21 +755,20 @@ class _CalculatorWidgetState extends State<CalculatorWidget> {
                       "0",
                       ".",
                       "="
-                    ];
+                    ][i];
+                    bool op = ["/", "*", "-", "+", "="].contains(t);
                     return ElevatedButton(
-                        onPressed: () => buttonPressed(list[index]),
+                        onPressed: () => btn(t),
                         style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.grey[200],
-                            foregroundColor: Colors.black,
+                            backgroundColor:
+                                op ? Colors.orange : Colors.grey[100],
                             shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(15))),
-                        child: Text(list[index],
+                        child: Text(t,
                             style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,
-                                color: ["C", "⌫"].contains(list[index])
-                                    ? Colors.red
-                                    : Colors.black)));
+                                color: op ? Colors.white : Colors.black)));
                   }))
         ]));
   }

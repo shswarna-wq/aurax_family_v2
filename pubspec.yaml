@@ -10,54 +10,64 @@ dependencies:
   flutter:
     sdk: flutter
 
+  # 🚀 PHD LEVEL CORE (Direct REST API Engine)
+  http: ^1.2.2  
+  intl: ^0.19.0
+  image_picker: ^1.1.2
+
   # 🔥 Backend & Identity
-  firebase_core: ^4.4.0
-  firebase_auth: ^6.1.4
-  cloud_firestore: ^6.1.2
-  firebase_storage: ^13.0.6
-  firebase_messaging: ^16.1.1
+  firebase_core: ^3.4.0
+  firebase_auth: ^5.2.0
+  cloud_firestore: ^5.3.0
+  firebase_storage: ^12.2.0
+  firebase_messaging: ^15.1.0
   
-  # 👇 මෙන්න මේ වෙනස තමයි වැදගත්ම! (Caret '^' ලකුණ නෑ)
-  google_sign_in: 6.2.1  
+  # 👇 Stability Fix
+  google_sign_in: 6.2.1
+
+  # 🔥 AI & Voice (Keep SDK as backup, but we use REST primarily)
+  google_generative_ai: ^0.4.6
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.0.2
+
+  # 🔥 Futuristic UI
+  flutter_animate: ^4.5.0
+  glassmorphism_ui: ^0.3.0
+  animate_do: ^3.3.4
+  google_fonts: ^6.2.1
 
   # 🔥 Ads & State
-  google_mobile_ads: ^7.0.0
-  provider: ^6.1.1
+  google_mobile_ads: ^5.1.0
+  provider: ^6.1.2
 
-  # 🔥 UI & Rendering
-  google_fonts: ^8.0.0
-  animate_do: ^4.2.0
-  intl: ^0.20.2
-  cached_network_image: ^3.3.1
+  # 🔥 Utilities
+  cached_network_image: ^3.4.0
+  path_provider: ^2.1.4
+  shared_preferences: ^2.3.2
+  timeago: ^3.7.0
+  uuid: ^4.5.0
 
   # 🔥 Sensors & Hardware
-  geolocator: ^14.0.2
-  geocoding: ^4.0.0           
-  permission_handler: ^12.0.1
-  battery_plus: ^7.0.0      
-  sensors_plus: ^7.0.0      
-  vibration: ^3.1.5
+  geolocator: ^13.0.1
+  geocoding: ^3.0.0
+  permission_handler: ^11.3.1
+  battery_plus: ^6.1.0
+  sensors_plus: ^6.0.0
+  vibration: ^2.0.1
   pedometer: ^4.0.2
-  device_info_plus: ^12.3.0
-
-  # 🔥 Services & Utilities
+  device_info_plus: ^11.0.0
+  audioplayers: ^6.0.0
+  
+  # 🔥 Services
   flutter_background_service: ^5.0.0
-  flutter_local_notifications: ^20.0.0 
-  image_picker: ^1.0.7
-  file_picker: ^10.3.10       
-  uuid: ^4.3.3
-  path_provider: ^2.1.2
-  audioplayers: ^6.5.1      
-  url_launcher: ^6.2.0
-  http: ^1.2.0
-  google_maps_flutter: ^2.5.3 
-  shared_preferences: ^2.2.2
-  timeago: ^3.6.1
+  flutter_local_notifications: ^18.0.1
+  url_launcher: ^6.3.0
+  google_maps_flutter: ^2.8.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^6.0.0
+  flutter_lints: ^4.0.0
 
 flutter:
   uses-material-design: true

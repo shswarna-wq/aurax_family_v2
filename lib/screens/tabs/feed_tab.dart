@@ -45,8 +45,9 @@ class _FeedTabState extends State<FeedTab> {
   Future<void> _pickImage(bool isProfile) async {
     try {
       final ImagePicker picker = ImagePicker();
-      final XFile? image =
-          await picker.pickImage(source: ImageSource.gallery, imageQuality: 50);
+      final XFile? image = await picker.pickImage(
+          source: ImageSource.gallery,
+          imageQuality: 70); // Quality increased slightly for better feed view
 
       if (image != null) {
         if (isProfile) {
@@ -386,6 +387,34 @@ class _FeedTabState extends State<FeedTab> {
     );
   }
 
+  // 🔥 6. FULL SCREEN IMAGE VIEWER (Facebook Style)
+  void _openFullScreenImage(String imageUrl) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        appBar: AppBar(
+          backgroundColor: Colors.black,
+          iconTheme: const IconThemeData(color: Colors.white),
+        ),
+        body: Center(
+          child: InteractiveViewer(
+            panEnabled: true,
+            minScale: 0.5,
+            maxScale: 4,
+            child: CachedNetworkImage(
+              imageUrl: imageUrl,
+              fit: BoxFit.contain,
+              placeholder: (context, url) =>
+                  const CircularProgressIndicator(color: Colors.white),
+              errorWidget: (context, url, error) =>
+                  const Icon(Icons.broken_image, color: Colors.white, size: 50),
+            ),
+          ),
+        ),
+      );
+    }));
+  }
+
   @override
   Widget build(BuildContext context) {
     final User? user = FirebaseAuth.instance.currentUser;
@@ -481,7 +510,7 @@ class _FeedTabState extends State<FeedTab> {
                           ClipRRect(
                               borderRadius: BorderRadius.circular(10),
                               child: Image.file(_selectedPostImage!,
-                                  height: 150,
+                                  height: 250, // Preview එකට විතරක්
                                   width: double.infinity,
                                   fit: BoxFit.cover)),
                           Positioned(
@@ -566,7 +595,7 @@ class _FeedTabState extends State<FeedTab> {
     bool isLiked = likes.contains(myUid);
     Timestamp? timestamp = post['timestamp'] as Timestamp?;
     String? postImageUrl = post['postImageUrl'];
-    bool isMyPost = post['uid'] == myUid; // 🔥 මගේ පෝස්ට් එකක්ද කියලා බලනවා
+    bool isMyPost = post['uid'] == myUid;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -579,6 +608,7 @@ class _FeedTabState extends State<FeedTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Header
           Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
@@ -601,21 +631,18 @@ class _FeedTabState extends State<FeedTab> {
                                 color: Colors.grey, fontSize: 10)),
                       ]),
                 ),
-                // 🔥 DELETE / EDIT MENU
                 if (isMyPost)
                   PopupMenuButton<String>(
                     onSelected: (value) {
                       if (value == 'edit') {
-                        if (!isStatus)
-                          _editPost(
-                              docId, post['text']); // Status Edit කරන්න බෑ
+                        if (!isStatus) _editPost(docId, post['text']);
                       } else if (value == 'delete') {
                         _deletePost(docId, postImageUrl);
                       }
                     },
                     itemBuilder: (BuildContext context) =>
                         <PopupMenuEntry<String>>[
-                      if (!isStatus) // Status නම් Edit පෙන්නන්නේ නෑ
+                      if (!isStatus)
                         const PopupMenuItem<String>(
                             value: 'edit',
                             child: Row(children: [
@@ -636,6 +663,8 @@ class _FeedTabState extends State<FeedTab> {
               ],
             ),
           ),
+
+          // Content (Text/Status)
           if (isStatus)
             Container(
                 width: double.infinity,
@@ -658,27 +687,44 @@ class _FeedTabState extends State<FeedTab> {
                           fontSize: 20,
                           fontWeight: FontWeight.bold))
                 ]))
-          else
+          else if (post['text'] != null && post['text'].toString().isNotEmpty)
             Padding(
                 padding:
                     const EdgeInsets.symmetric(horizontal: 15, vertical: 5),
                 child: Text(post['text'],
                     style:
                         const TextStyle(fontSize: 15, color: Colors.black87))),
+
+          // 🔥 UPDATED IMAGE PREVIEW LOGIC (Facebook Style)
           if (postImageUrl != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: CachedNetworkImage(
+            GestureDetector(
+              onTap: () => _openFullScreenImage(postImageUrl),
+              child: Container(
+                margin: const EdgeInsets.only(top: 8),
+                constraints: const BoxConstraints(
+                  maxHeight: 500, // Maximum height to prevent super long posts
+                ),
+                width: double.infinity,
+                child: CachedNetworkImage(
                   imageUrl: postImageUrl,
-                  height: 250,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) =>
-                      Container(height: 250, color: Colors.grey.shade200),
-                  errorWidget: (context, url, error) =>
-                      const Icon(Icons.error)),
+                  fit: BoxFit.cover, // Ensures image fills the width properly
+                  memCacheWidth: 1080, // Optimized for performance (2GB RAM)
+                  placeholder: (context, url) => Container(
+                    height: 250,
+                    color: Colors.grey.shade200,
+                    child: const Center(child: CircularProgressIndicator()),
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    height: 200,
+                    color: Colors.grey.shade200,
+                    child: const Icon(Icons.broken_image, color: Colors.grey),
+                  ),
+                ),
+              ),
             ),
+
           const Divider(),
+          // Footer Buttons
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             child: Row(
